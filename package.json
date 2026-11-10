@@ -1,0 +1,17 @@
+{
+  "name": "cis5650-final-project",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build"
+  },
+  "dependencies": {
+    "wgpu-matrix": "3.4.0"
+  },
+  "devDependencies": {
+    "@webgpu/types": "0.1.65",
+    "typescript": "5.9.3",
+    "vite": "7.1.9"
+  }
+}

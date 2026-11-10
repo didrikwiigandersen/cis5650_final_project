@@ -1,0 +1,47 @@
+import { mat4, vec3 } from "wgpu-matrix";
+
+// Based heavily on Project-4's camera implementation
+export class Camera {
+  private readonly position = vec3.create(0, 12, 40);
+  private readonly up = vec3.create(0, 1, 0);
+  private readonly matrix = new Float32Array(16);
+  private readonly keys = new Set<string>();
+  private yaw = -Math.PI / 2;
+  private pitch = -0.35;
+
+  constructor(canvas: HTMLCanvasElement) {
+    window.addEventListener("keydown", (event) => this.keys.add(event.code));
+    window.addEventListener("keyup", (event) => this.keys.delete(event.code));
+    window.addEventListener("blur", () => this.keys.clear());
+
+    canvas.addEventListener("click", () => canvas.requestPointerLock());
+    document.addEventListener("mousemove", (event) => {
+      if (document.pointerLockElement !== canvas) return;
+      this.yaw += event.movementX * 0.002;
+      const pitch = this.pitch - event.movementY * 0.002;
+      this.pitch = Math.max(-1.55, Math.min(1.55, pitch));
+    });
+  }
+
+  viewProjection(aspect: number, dt: number) {
+    const forward = vec3.create(
+      Math.cos(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.pitch),
+      Math.sin(this.yaw) * Math.cos(this.pitch),
+    );
+    const right = vec3.normalize(vec3.cross(forward, this.up));
+    const axis = (positive: string, negative: string) => Number(this.keys.has(positive)) - Number(this.keys.has(negative));
+
+    const move = vec3.scale(forward, axis("KeyW", "KeyS"));
+    vec3.addScaled(move, right, axis("KeyD", "KeyA"), move);
+    vec3.addScaled(move, this.up, axis("KeyE", "KeyQ"), move);
+    vec3.normalize(move, move);
+    vec3.addScaled(this.position, move, 14 * dt, this.position);
+
+    const target = vec3.add(this.position, forward);
+    const view = mat4.lookAt(this.position, target, this.up);
+    const projection = mat4.perspective(Math.PI / 3, aspect, 0.1, 1000);
+    mat4.mul(projection, view, this.matrix);
+    return this.matrix;
+  }
+}

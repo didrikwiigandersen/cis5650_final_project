@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebGPU Plane</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      #status {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        margin: 0;
+        padding: 8px 12px;
+        background: #18232e;
+        color: white;
+        font: 14px system-ui;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="WebGPU plane"></canvas>
+    <p id="status">
+      Click to look - WASD to move - Q/E for down/up - Esc to release
+    </p>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
