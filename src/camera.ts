@@ -8,19 +8,39 @@ export class Camera {
   private readonly keys = new Set<string>();
   private yaw = -Math.PI / 2;
   private pitch = -65.0 * (Math.PI / 180);
+  private readonly listeners = new AbortController();
 
   constructor(canvas: HTMLCanvasElement) {
-    window.addEventListener("keydown", (event) => this.keys.add(event.code));
-    window.addEventListener("keyup", (event) => this.keys.delete(event.code));
-    window.addEventListener("blur", () => this.keys.clear());
+    const options = { signal: this.listeners.signal };
+    const isEditing = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (target.matches("input, select, textarea, button") || target.isContentEditable);
+    window.addEventListener("keydown", (event) => {
+      if (isEditing(event.target)) return;
+      this.keys.add(event.code);
+    }, options);
+    window.addEventListener("keyup", (event) => this.keys.delete(event.code), options);
+    window.addEventListener("blur", () => this.keys.clear(), options);
+    window.addEventListener("focusin", (event) => {
+      if (isEditing(event.target)) this.keys.clear();
+    }, options);
 
-    canvas.addEventListener("click", () => canvas.requestPointerLock());
+    canvas.addEventListener("click", () => {
+      Promise.resolve(canvas.requestPointerLock()).catch(() => {
+        // The browser can refuse pointer lock; keyboard controls remain usable.
+      });
+    }, options);
     document.addEventListener("mousemove", (event) => {
       if (document.pointerLockElement !== canvas) return;
       this.yaw += event.movementX * 0.002;
       const pitch = this.pitch - event.movementY * 0.002;
       this.pitch = Math.max(-1.55, Math.min(1.55, pitch));
-    });
+    }, options);
+  }
+
+  destroy() {
+    this.listeners.abort();
+    this.keys.clear();
   }
 
   viewProjection(aspect: number, dt: number) {

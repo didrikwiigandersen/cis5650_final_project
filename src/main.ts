@@ -3,13 +3,22 @@ import shader from "./plane.wgsl?raw";
 
 import { generateCity } from "./city/generateCity";
 import { buildCityVertices } from "./city/buildCityVertices";
-import { packRoadSegments } from "./city/packRoadSegments";
 import { createBuildingRenderer } from "./graphics/buildingRenderer";
-import { createSampleVehicles } from "./city/createSampleVehicles";
 import { createVehicleRenderer } from "./graphics/vehicleRenderer";
+import { createTrafficSignalRenderer } from "./graphics/trafficSignalRenderer";
+import { createVehicleSystem } from "./vehicles/vehicleSystem";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
+const controls = document.querySelector<HTMLFormElement>("#vehicle-controls")!;
+const countInput = document.querySelector<HTMLInputElement>("#vehicle-count")!;
+const busInput = document.querySelector<HTMLInputElement>("#bus-percent")!;
+const seedInput = document.querySelector<HTMLInputElement>("#population-seed")!;
+const resetButton = document.querySelector<HTMLButtonElement>("#reset")!;
+const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
+const population = document.querySelector<HTMLParagraphElement>("#population")!;
+const clock = document.querySelector<HTMLParagraphElement>("#simulation-clock")!;
+let startupDevice: GPUDevice | undefined;
 
 async function main() {
   const adapter = await navigator.gpu?.requestAdapter();
@@ -19,7 +28,10 @@ async function main() {
     );
 
   const device = await adapter.requestDevice();
-  const context = canvas.getContext("webgpu")!;
+  startupDevice = device;
+  const canvasContext = canvas.getContext("webgpu");
+  if (!canvasContext) throw new Error("This browser could not create a WebGPU canvas.");
+  const context: GPUCanvasContext = canvasContext;
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format });
 
@@ -35,22 +47,7 @@ async function main() {
   const city = generateCity(config);
   const graph = city.roadGraph;
   const buildings = city.buildings;
-  const positions = buildCityVertices(graph, city.config);
-
-  // Print buildings scheme to console
-  console.log("Building count", buildings.length);
-  console.table(buildings.slice(0, 5));
-
-  // GPU setup
-  const packedRoads = packRoadSegments(graph.segments, config.laneWidth);
-  const roadSegmentsBuffer = device.createBuffer({
-    label: "Road segment geometry",
-    size: packedRoads.byteLength,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-
-  device.queue.writeBuffer(roadSegmentsBuffer, 0, packedRoads);
-  // ------
+  const positions = new Float32Array(buildCityVertices(graph, city.config));
 
   const vertices = device.createBuffer({
     size: positions.byteLength,
@@ -71,23 +68,16 @@ async function main() {
     buildings,
   );
 
-  const sampleVehicles = createSampleVehicles(graph);
-  const vehicleCount = sampleVehicles.length / 8;
-
-  const vehicleBuffer = device.createBuffer({
-    label: "Sample vehicle render states",
-    size: Math.max(32, sampleVehicles.byteLength),
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-
-  device.queue.writeBuffer(vehicleBuffer, 0, sampleVehicles);
+  const initialOptions = { count: 300, seed: 12345, busFraction: 0.1 };
+  const vehicles = await createVehicleSystem(device, graph, config.laneWidth, initialOptions);
 
   const drawVehicles = await createVehicleRenderer(
     device,
     format,
     cameraBuffer,
-    vehicleBuffer,
+    vehicles.renderBuffer,
   );
+  const signals = await createTrafficSignalRenderer(device, format, cameraBuffer, graph, config.laneWidth);
 
   const module = device.createShaderModule({ code: shader });
   const pipeline = await device.createRenderPipelineAsync({
@@ -118,72 +108,168 @@ async function main() {
 
   let depthTexture: GPUTexture | undefined;
   let lastTime = performance.now();
+  let animationFrame = 0;
+  let stopped = false;
+  let paused = false;
+  let lastClockUpdate = -1;
+  let disposed = false;
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopped = true;
+    cancelAnimationFrame(animationFrame);
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    camera.destroy();
+    vehicles.destroy();
+    signals.destroy();
+    depthTexture?.destroy();
+    cameraBuffer.destroy();
+    vertices.destroy();
+    device.destroy();
+  }
+
+  function fail(reason: unknown) {
+    if (stopped) return;
+    dispose();
+    resetButton.disabled = true;
+    pauseButton.disabled = true;
+    status.dataset.error = "true";
+    status.textContent = `Simulation stopped: ${reason instanceof Error ? reason.message : String(reason)} Reload to restart.`;
+    console.error(reason);
+  }
+
+  device.addEventListener("uncapturederror", (event) => fail(event.error));
+  void device.lost.then((info) => fail(`GPU device lost: ${info.message || info.reason}`));
+
+  function resetPopulation(options: typeof initialOptions) {
+    const result = vehicles.reset(options);
+    vehicles.setPaused(paused);
+    population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
+    status.dataset.error = "false";
+    status.textContent = result.admitted < result.requested
+      ? `${(result.requested - result.admitted).toLocaleString()} vehicles did not fit. Reduce the requested population or bus share.`
+      : "";
+    lastTime = performance.now();
+    lastClockUpdate = -1;
+  }
+
+  controls.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (stopped) return;
+    const count = countInput.valueAsNumber;
+    const busPercent = busInput.valueAsNumber;
+    const seed = seedInput.valueAsNumber;
+    if (!Number.isSafeInteger(count) || count < 0 || !Number.isInteger(busPercent)
+      || busPercent < 0 || busPercent > 100 || !Number.isInteger(seed)
+      || seed < 0 || seed > 0xffffffff) {
+      status.dataset.error = "true";
+      status.textContent = "Enter a nonnegative whole vehicle count, a bus percentage from 0 to 100, and a seed from 0 to 4294967295.";
+      return;
+    }
+    try {
+      resetPopulation({ count, seed, busFraction: busPercent / 100 });
+    } catch (error) {
+      status.dataset.error = "true";
+      status.textContent = error instanceof Error ? error.message : String(error);
+    }
+  });
+  pauseButton.addEventListener("click", () => {
+    if (stopped) return;
+    paused = !paused;
+    vehicles.setPaused(paused);
+    pauseButton.textContent = paused ? "Resume" : "Pause";
+    pauseButton.setAttribute("aria-pressed", String(paused));
+    lastTime = performance.now();
+    lastClockUpdate = -1;
+  });
+
+  resetPopulation(initialOptions);
+  resetButton.disabled = false;
+  pauseButton.disabled = false;
 
   function frame(now: number) {
-    const scale = Math.min(
-      devicePixelRatio,
-      device.limits.maxTextureDimension2D /
-        Math.max(canvas.clientWidth, canvas.clientHeight),
-    );
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
+    if (stopped) return;
+    try {
+      const scale = Math.min(
+        devicePixelRatio,
+        device.limits.maxTextureDimension2D /
+          Math.max(canvas.clientWidth, canvas.clientHeight),
+      );
+      const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+      const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
 
-    if (
-      !depthTexture ||
-      depthTexture.width !== width ||
-      depthTexture.height !== height
-    ) {
-      depthTexture?.destroy();
-      depthTexture = device.createTexture({
-        size: [width, height],
-        format: "depth24plus",
-        usage: GPUTextureUsage.RENDER_ATTACHMENT,
-      });
-    }
+      if (
+        !depthTexture ||
+        depthTexture.width !== width ||
+        depthTexture.height !== height
+      ) {
+        depthTexture?.destroy();
+        depthTexture = device.createTexture({
+          size: [width, height],
+          format: "depth24plus",
+          usage: GPUTextureUsage.RENDER_ATTACHMENT,
+        });
+      }
 
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
-    lastTime = now;
-    device.queue.writeBuffer(
-      cameraBuffer,
-      0,
-      camera.viewProjection(width / height, dt),
-    );
+      const frameDt = Math.max(0, (now - lastTime) / 1000);
+      const dt = Math.min(frameDt, 0.05);
+      lastTime = now;
+      device.queue.writeBuffer(
+        cameraBuffer,
+        0,
+        camera.viewProjection(width / height, dt),
+      );
 
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: context.getCurrentTexture().createView(),
-          clearValue: [0.54, 0.76, 0.94, 1],
-          loadOp: "clear",
-          storeOp: "store",
+      const encoder = device.createCommandEncoder();
+      vehicles.encodeFrame(encoder, frameDt);
+      signals.update(vehicles.simulationTime);
+      const clockStep = Math.floor(vehicles.simulationTime * 10);
+      if (clockStep !== lastClockUpdate) {
+        clock.textContent = `${paused ? "Paused" : "Simulation"}: ${vehicles.simulationTime.toFixed(1)} s`;
+        lastClockUpdate = clockStep;
+      }
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [
+          {
+            view: context.getCurrentTexture().createView(),
+            clearValue: [0.54, 0.76, 0.94, 1],
+            loadOp: "clear",
+            storeOp: "store",
+          },
+        ],
+        depthStencilAttachment: {
+          view: depthTexture.createView(),
+          depthClearValue: 1,
+          depthLoadOp: "clear",
+          depthStoreOp: "store",
         },
-      ],
-      depthStencilAttachment: {
-        view: depthTexture.createView(),
-        depthClearValue: 1,
-        depthLoadOp: "clear",
-        depthStoreOp: "store",
-      },
-    });
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, cameraBindGroup);
-    pass.setVertexBuffer(0, vertices);
-    pass.draw(positions.length / 3);
+      });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, cameraBindGroup);
+      pass.setVertexBuffer(0, vertices);
+      pass.draw(positions.length / 3);
 
-    drawBuildings(pass);
-    drawVehicles(pass, vehicleCount);
+      drawBuildings(pass);
+      drawVehicles(pass, vehicles.activeCount);
+      signals.draw(pass);
 
-    pass.end();
-    device.queue.submit([encoder.finish()]);
-    requestAnimationFrame(frame);
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+      animationFrame = requestAnimationFrame(frame);
+    } catch (error) {
+      fail(error);
+    }
   }
-  requestAnimationFrame(frame);
+  animationFrame = requestAnimationFrame(frame);
+  window.addEventListener("pagehide", dispose, { once: true });
 }
 
 main().catch((error: Error) => {
+  startupDevice?.destroy();
   status.textContent = error.message;
+  status.dataset.error = "true";
   console.error(error);
 });

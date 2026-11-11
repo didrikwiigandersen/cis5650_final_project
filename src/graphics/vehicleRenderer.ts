@@ -40,6 +40,7 @@ export async function createVehicleRenderer(
   ): void {
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindGroup);
-    pass.draw(36, vehicleCount);
+    // Nine cuboid parts (body, glazing, roof, lights, and four wheels).
+    pass.draw(36 * 9, vehicleCount);
   };
 }

@@ -3,34 +3,67 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>WebGPU Plane</title>
+    <title>Kernel City: Traffic</title>
+    <link rel="icon" href="data:," />
     <style>
-      body {
-        margin: 0;
+      :root { color-scheme: light; font-family: Arial, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #283841; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+      #controls {
+        position: fixed; top: 12px; left: 12px;
+        width: min(240px, calc(100vw - 24px));
+        padding: 14px; color: #222; background: #fff;
+        font-size: 13px;
       }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100vh;
+      .fields { display: grid; gap: 8px; }
+      label { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 8px; }
+      .input-unit { display: flex; align-items: center; gap: 5px; }
+      input {
+        min-width: 0; width: 100%; padding: 5px 6px; font: inherit;
+        color: #222; background: #fff; border: 1px solid #bbb;
+        border-radius: 2px;
       }
-      #status {
-        position: fixed;
-        top: 12px;
-        left: 12px;
-        margin: 0;
-        padding: 8px 12px;
-        background: #18232e;
-        color: white;
-        font: 14px system-ui;
-        pointer-events: none;
+      input:focus-visible, button:focus-visible { outline: 2px solid #333; outline-offset: 2px; }
+      .actions { display: flex; gap: 8px; margin-top: 12px; }
+      button {
+        padding: 5px 9px; border: 1px solid #bbb; border-radius: 2px;
+        color: #222; background: #f5f5f5; font: inherit; cursor: pointer;
       }
+      button:hover:enabled { background: #e9e9e9; }
+      button:disabled { opacity: .45; cursor: default; }
+      #metadata { margin-top: 14px; color: #666; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+      #metadata p { margin: 0; }
+      #population { white-space: pre-line; }
+      #status:not(:empty) { margin-top: 6px; }
+      #status[data-error=true] { color: #a21b16; }
+      #status:empty { display: none; }
+      #camera-help { position: fixed; bottom: 12px; left: 12px; margin: 0; padding: 6px 8px;
+        color: #444; background: #fff; font-size: 11px; pointer-events: none; }
+      #camera-help span { display: block; }
     </style>
   </head>
   <body>
-    <canvas id="scene" aria-label="WebGPU plane"></canvas>
-    <p id="status">
-      Click to look - WASD to move - Q/E for down/up - Esc to release
-    </p>
+    <canvas id="scene" aria-label="Interactive procedural city with moving cars and buses"></canvas>
+    <aside id="controls" aria-label="Traffic controls">
+      <form id="vehicle-controls">
+        <div class="fields">
+          <label>Vehicles<input id="vehicle-count" name="count" type="number" min="0" step="1" value="300" required /></label>
+          <label>Buses<span class="input-unit"><input id="bus-percent" name="buses" type="number" min="0" max="100" step="1" value="10" required /><span aria-hidden="true">%</span></span></label>
+          <label>Seed<input id="population-seed" name="seed" type="number" min="0" max="4294967295" step="1" value="12345" required /></label>
+        </div>
+        <div class="actions">
+          <button id="reset" type="submit" disabled>Reset traffic</button>
+          <button id="pause" type="button" disabled aria-pressed="false">Pause</button>
+        </div>
+      </form>
+      <div id="metadata" aria-label="Simulation metadata">
+        <p id="population" aria-live="polite">Preparing vehicles…</p>
+        <p id="simulation-clock">Simulation: 0.0 s</p>
+        <p id="status" role="status">Starting WebGPU…</p>
+      </div>
+    </aside>
+    <p id="camera-help"><span>Look: click scene and move mouse</span><span>Move: WASD</span><span>Down/up: Q/E</span><span>Release: Esc</span></p>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
