@@ -1,0 +1,674 @@
+// Vehicle compute state is deliberately path-based: straight-road distance and
+// connector arc distance are both metres.  The CPU adapter owns all topology
+// and curve construction; these passes only advance a fixed snapshot.
+
+const NONE: u32 = 0xffffffffu;
+const PHASE_ROAD: u32 = 0u;
+const PHASE_CONNECTOR: u32 = 1u;
+const MINIMUM_GAP: f32 = 2.0;
+const FOLLOWING_HEADWAY: f32 = 1.0;
+const JUNCTION_SPEED_LIMIT: f32 = 3.0;
+// Storage math is f32, so an exact reserved clearance can otherwise be
+// approached forever from below. This spends only 1 mm of the 2 m gap.
+const JUNCTION_CLEARANCE_EPSILON: f32 = 0.001;
+const LARGE_DISTANCE: f32 = 1.0e20;
+const ARC_INTERVALS: u32 = 32u;
+
+struct SimParams {
+  dt: f32,
+  time: f32,
+  tick: u32,
+  vehicleCount: u32,
+}
+
+// 48 bytes. route = segment, next segment, connector, phase.
+// motion.x is path distance and motion.y is speed, both in SI units.
+// status = type, routing RNG, owned junction (or NONE), active flag.
+struct VehicleState {
+  route: vec4u,
+  motion: vec4f,
+  status: vec4u,
+}
+
+// 48 bytes. geometry0 = start.xz, unit direction.xz.
+// geometry1 = length, speed limit, lane width, guard distance.
+// ids = source node, destination node, transition offset/count.
+struct Road {
+  geometry0: vec4f,
+  geometry1: vec4f,
+  ids: vec4u,
+}
+
+// 208 bytes. The LUT contains 33 cumulative arc lengths in metres; the final
+// three float lanes are padding so every row remains naturally aligned.
+struct Connector {
+  p0p1: vec4f,
+  p2p3: vec4f,
+  metric: vec4f,
+  ids: vec4u,
+  lut: array<vec4f, 9>,
+}
+
+// motion = free gap, stop-line gap, target without/with stop line.
+// request = junction, outgoing segment, eligible flag, EW(0)/NS(1).
+struct Proposal {
+  motion: vec4f,
+  request: vec4u,
+}
+
+struct Junction {
+  owner: u32,
+  cursor: u32,
+  padding0: u32,
+  padding1: u32,
+}
+
+// Stable renderer ABI: two vec4f values, exactly 32 bytes.
+struct VehicleRenderState {
+  pose: vec4f,
+  dimensions: vec4f,
+}
+
+@group(0) @binding(0) var<uniform> params: SimParams;
+@group(0) @binding(1) var<storage, read> sourceVehicles: array<VehicleState>;
+@group(0) @binding(2) var<storage, read> roads: array<Road>;
+@group(0) @binding(3) var<storage, read> connectors: array<Connector>;
+@group(0) @binding(4) var<storage, read> transitionConnectorIds: array<u32>;
+@group(0) @binding(5) var<storage, read_write> proposals: array<Proposal>;
+@group(0) @binding(6) var<storage, read_write> junctions: array<Junction>;
+@group(0) @binding(7) var<storage, read_write> destinationVehicles: array<VehicleState>;
+@group(0) @binding(8) var<storage, read_write> renderVehicles: array<VehicleRenderState>;
+
+fn vehicleLength(typeId: u32) -> f32 {
+  return select(4.5, 12.0, typeId == 1u);
+}
+
+fn vehicleHeight(typeId: u32) -> f32 {
+  return select(1.6, 3.2, typeId == 1u);
+}
+
+fn vehicleWidth(typeId: u32) -> f32 {
+  return select(1.8, 2.5, typeId == 1u);
+}
+
+fn vehicleAcceleration(typeId: u32) -> f32 {
+  return select(2.5, 1.0, typeId == 1u);
+}
+
+fn vehicleBraking(typeId: u32) -> f32 {
+  return select(4.0, 2.0, typeId == 1u);
+}
+
+fn profileSpeedLimit(typeId: u32, roadLimit: f32) -> f32 {
+  return select(roadLimit, min(roadLimit, 8.9), typeId == 1u);
+}
+
+fn connectorLutValue(connector: Connector, index: u32) -> f32 {
+  let word = index / 4u;
+  let component = index % 4u;
+  return connector.lut[word][component];
+}
+
+fn connectorTAtDistance(connector: Connector, distance: f32) -> f32 {
+  let clampedDistance = clamp(distance, 0.0, connector.metric.x);
+  if (connector.metric.x <= 0.0) {
+    return 0.0;
+  }
+
+  var interval = ARC_INTERVALS - 1u;
+  var index = 1u;
+  loop {
+    if (index > ARC_INTERVALS) {
+      break;
+    }
+    if (clampedDistance <= connectorLutValue(connector, index)) {
+      interval = index - 1u;
+      break;
+    }
+    index += 1u;
+  }
+
+  let lower = connectorLutValue(connector, interval);
+  let upper = connectorLutValue(connector, interval + 1u);
+  let fraction = select(
+    0.0,
+    clamp((clampedDistance - lower) / (upper - lower), 0.0, 1.0),
+    upper > lower,
+  );
+  return (f32(interval) + fraction) / f32(ARC_INTERVALS);
+}
+
+fn bezierPoint(connector: Connector, t: f32) -> vec2f {
+  let p0 = connector.p0p1.xy;
+  let p1 = connector.p0p1.zw;
+  let p2 = connector.p2p3.xy;
+  let p3 = connector.p2p3.zw;
+  let u = 1.0 - t;
+  return
+    u * u * u * p0 +
+    3.0 * u * u * t * p1 +
+    3.0 * u * t * t * p2 +
+    t * t * t * p3;
+}
+
+fn bezierTangent(connector: Connector, t: f32) -> vec2f {
+  let p0 = connector.p0p1.xy;
+  let p1 = connector.p0p1.zw;
+  let p2 = connector.p2p3.xy;
+  let p3 = connector.p2p3.zw;
+  let u = 1.0 - t;
+  return
+    3.0 * u * u * (p1 - p0) +
+    6.0 * u * t * (p2 - p1) +
+    3.0 * t * t * (p3 - p2);
+}
+
+fn safeTargetSpeed(
+  limit: f32,
+  obstacleDistance: f32,
+  margin: f32,
+  brake: f32,
+) -> f32 {
+  if (obstacleDistance >= LARGE_DISTANCE * 0.5) {
+    return limit;
+  }
+  let usable = max(0.0, obstacleDistance - margin);
+  let headwaySpeed = usable / FOLLOWING_HEADWAY;
+  let stoppingSpeed = sqrt(2.0 * brake * usable);
+  return min(limit, min(headwaySpeed, stoppingSpeed));
+}
+
+// Returns distance between this vehicle's front and another vehicle's rear
+// along the held route, or LARGE_DISTANCE when the other vehicle is not ahead
+// within the current road plus one downstream transition.
+fn routeBumperGap(subject: VehicleState, other: VehicleState) -> f32 {
+  if (other.status.w == 0u) {
+    return LARGE_DISTANCE;
+  }
+
+  let selfHalf = vehicleLength(subject.status.x) * 0.5;
+  let otherHalf = vehicleLength(other.status.x) * 0.5;
+  var centerDistance = LARGE_DISTANCE;
+
+  if (subject.route.w == PHASE_ROAD) {
+    if (
+      other.route.w == PHASE_ROAD &&
+      other.route.x == subject.route.x &&
+      other.motion.x > subject.motion.x
+    ) {
+      centerDistance = other.motion.x - subject.motion.x;
+    }
+
+    if (subject.route.z < arrayLength(&connectors)) {
+      let connector = connectors[subject.route.z];
+      let road = roads[subject.route.x];
+      let toConnector =
+        (road.geometry1.x - road.geometry1.z) - subject.motion.x;
+
+      if (
+        other.route.w == PHASE_CONNECTOR &&
+        other.route.z == subject.route.z
+      ) {
+        centerDistance = min(centerDistance, toConnector + other.motion.x);
+      } else if (
+        other.route.w == PHASE_ROAD &&
+        other.route.x == subject.route.y
+      ) {
+        centerDistance = min(
+          centerDistance,
+          toConnector + connector.metric.x +
+            (other.motion.x - road.geometry1.z),
+        );
+      } else if (other.route.w == PHASE_CONNECTOR) {
+        let otherConnector = connectors[other.route.z];
+        if (otherConnector.ids.x == subject.route.y) {
+          let nextRoad = roads[subject.route.y];
+          centerDistance = min(
+            centerDistance,
+            toConnector + connector.metric.x +
+              (nextRoad.geometry1.x - 2.0 * nextRoad.geometry1.z) +
+              other.motion.x,
+          );
+        }
+      }
+    }
+  } else if (subject.route.z < arrayLength(&connectors)) {
+    let connector = connectors[subject.route.z];
+    let connectorRemaining = connector.metric.x - subject.motion.x;
+
+    if (
+      other.route.w == PHASE_CONNECTOR &&
+      other.route.z == subject.route.z &&
+      other.motion.x > subject.motion.x
+    ) {
+      centerDistance = other.motion.x - subject.motion.x;
+    } else if (
+      other.route.w == PHASE_ROAD &&
+      other.route.x == connector.ids.y
+    ) {
+      let outgoingRoad = roads[connector.ids.y];
+      centerDistance = connectorRemaining +
+        (other.motion.x - outgoingRoad.geometry1.z);
+    } else if (other.route.w == PHASE_CONNECTOR) {
+      let otherConnector = connectors[other.route.z];
+      if (otherConnector.ids.x == connector.ids.y) {
+        let outgoingRoad = roads[connector.ids.y];
+        centerDistance = connectorRemaining +
+          (outgoingRoad.geometry1.x - 2.0 * outgoingRoad.geometry1.z) +
+          other.motion.x;
+      }
+    }
+  }
+
+  if (centerDistance <= 0.0 || centerDistance >= LARGE_DISTANCE * 0.5) {
+    return LARGE_DISTANCE;
+  }
+  return max(0.0, centerDistance - selfHalf - otherHalf);
+}
+
+fn approachIsGreen(orientation: u32, time: f32) -> bool {
+  let cycle = time - floor(time / 26.0) * 26.0;
+  if (orientation == 0u) {
+    return cycle >= 0.0 && cycle < 10.0;
+  }
+  return cycle >= 13.0 && cycle < 23.0;
+}
+
+@compute @workgroup_size(64)
+fn prepareRequests(@builtin(global_invocation_id) globalId: vec3u) {
+  let vehicleId = globalId.x;
+  if (vehicleId >= params.vehicleCount) {
+    return;
+  }
+
+  let subject = sourceVehicles[vehicleId];
+  if (subject.status.w == 0u) {
+    proposals[vehicleId] = Proposal(
+      vec4f(LARGE_DISTANCE, LARGE_DISTANCE, 0.0, 0.0),
+      vec4u(NONE, NONE, 0u, 0u),
+    );
+    return;
+  }
+
+  var freeGap = LARGE_DISTANCE;
+  var incomingLeader = false;
+  var otherId = 0u;
+  loop {
+    if (otherId >= params.vehicleCount) {
+      break;
+    }
+    if (otherId != vehicleId) {
+      let other = sourceVehicles[otherId];
+      freeGap = min(freeGap, routeBumperGap(subject, other));
+      if (
+        subject.route.w == PHASE_ROAD &&
+        other.status.w != 0u &&
+        other.route.w == PHASE_ROAD &&
+        other.route.x == subject.route.x &&
+        other.motion.x > subject.motion.x
+      ) {
+        incomingLeader = true;
+      }
+    }
+    otherId += 1u;
+  }
+
+  let road = roads[subject.route.x];
+  let typeId = subject.status.x;
+  let speedLimit = profileSpeedLimit(typeId, road.geometry1.y);
+  let brake = vehicleBraking(typeId);
+  var stopDistance = LARGE_DISTANCE;
+
+  if (
+    subject.route.w == PHASE_ROAD &&
+    subject.status.z != road.ids.y
+  ) {
+    let front = subject.motion.x + vehicleLength(typeId) * 0.5;
+    stopDistance = max(
+      0.0,
+      (road.geometry1.x - road.geometry1.w) - front,
+    );
+  }
+
+  let targetFree = safeTargetSpeed(
+    speedLimit,
+    freeGap,
+    MINIMUM_GAP,
+    brake,
+  );
+  // The stop line is itself the desired front-bumper boundary, so unlike a
+  // vehicle leader it must not reserve another MINIMUM_GAP.  Reserving two
+  // metres here would leave the vehicle outside the one-metre request zone.
+  let targetStopLine = safeTargetSpeed(
+    speedLimit,
+    stopDistance,
+    0.0,
+    brake,
+  );
+  let targetStopped = min(targetFree, targetStopLine);
+
+  var request = vec4u(NONE, NONE, 0u, 0u);
+  if (
+    subject.route.w == PHASE_ROAD &&
+    subject.status.z == NONE &&
+    !incomingLeader &&
+    stopDistance <= 1.0 &&
+    subject.route.z < arrayLength(&connectors)
+  ) {
+    let orientation = select(
+      1u,
+      0u,
+      abs(road.geometry0.z) >= abs(road.geometry0.w),
+    );
+    request = vec4u(road.ids.y, subject.route.y, 1u, orientation);
+  }
+
+  proposals[vehicleId] = Proposal(
+    vec4f(freeGap, stopDistance, targetFree, targetStopped),
+    request,
+  );
+}
+
+fn ownerStillInside(junctionId: u32, ownerId: u32) -> bool {
+  if (ownerId >= params.vehicleCount) {
+    return false;
+  }
+  let owner = sourceVehicles[ownerId];
+  if (owner.status.w == 0u || owner.status.z != junctionId) {
+    return false;
+  }
+  if (owner.route.w == PHASE_CONNECTOR) {
+    return true;
+  }
+
+  let road = roads[owner.route.x];
+  if (road.ids.x != junctionId) {
+    return true;
+  }
+  let rear = owner.motion.x - vehicleLength(owner.status.x) * 0.5;
+  return rear < road.geometry1.w - JUNCTION_CLEARANCE_EPSILON;
+}
+
+fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
+  let candidate = sourceVehicles[candidateId];
+  let outgoing = roads[outgoingId];
+  let requiredRear = outgoing.geometry1.w +
+    vehicleLength(candidate.status.x) + MINIMUM_GAP;
+
+  var otherId = 0u;
+  loop {
+    if (otherId >= params.vehicleCount) {
+      break;
+    }
+    if (otherId != candidateId) {
+      let other = sourceVehicles[otherId];
+      if (other.status.w != 0u) {
+        let halfLength = vehicleLength(other.status.x) * 0.5;
+        if (
+          other.route.w == PHASE_ROAD &&
+          other.route.x == outgoingId
+        ) {
+          let rear = other.motion.x - halfLength;
+          if (rear < requiredRear) {
+            return false;
+          }
+        } else if (other.route.w == PHASE_CONNECTOR) {
+          let connector = connectors[other.route.z];
+          // A vehicle still entering this road occupies its source end even
+          // before its center has reached the laneWidth road coordinate.
+          if (
+            connector.ids.y == outgoingId &&
+            connector.ids.z == outgoing.ids.x
+          ) {
+            return false;
+          }
+          // Preserve the tail of a vehicle leaving the receiving road.
+          if (connector.ids.x == outgoingId) {
+            let rear =
+              (outgoing.geometry1.x - outgoing.geometry1.z) +
+              other.motion.x - halfLength;
+            if (rear < requiredRear) {
+              return false;
+            }
+          }
+        }
+      }
+    }
+    otherId += 1u;
+  }
+  return true;
+}
+
+@compute @workgroup_size(64)
+fn arbitrateJunctions(@builtin(global_invocation_id) globalId: vec3u) {
+  let junctionId = globalId.x;
+  if (junctionId >= arrayLength(&junctions)) {
+    return;
+  }
+
+  var junction = junctions[junctionId];
+  if (junction.owner != NONE) {
+    if (ownerStillInside(junctionId, junction.owner)) {
+      return;
+    }
+    junction.cursor = junction.owner;
+    junction.owner = NONE;
+  }
+
+  if (params.vehicleCount == 0u) {
+    junctions[junctionId] = junction;
+    return;
+  }
+
+  var offset = 0u;
+  loop {
+    if (offset >= params.vehicleCount) {
+      break;
+    }
+    let candidateId = select(
+      (junction.cursor + 1u + offset) % params.vehicleCount,
+      offset,
+      junction.cursor == NONE,
+    );
+    let proposal = proposals[candidateId];
+    if (
+      proposal.request.z != 0u &&
+      proposal.request.x == junctionId &&
+      approachIsGreen(proposal.request.w, params.time) &&
+      receivingLaneIsClear(candidateId, proposal.request.y)
+    ) {
+      junction.owner = candidateId;
+      junction.cursor = candidateId;
+      junctions[junctionId] = junction;
+      return;
+    }
+    offset += 1u;
+  }
+
+  junctions[junctionId] = junction;
+}
+
+fn nextRoutingRng(value: u32) -> u32 {
+  var state = select(value, 0x6d2b79f5u, value == 0u);
+  state = state ^ (state << 13u);
+  state = state ^ (state >> 17u);
+  state = state ^ (state << 5u);
+  return state;
+}
+
+fn finishConnector(state: VehicleState, overflow: f32) -> VehicleState {
+  var result = state;
+  let connector = connectors[result.route.z];
+  let outgoingId = connector.ids.y;
+  let outgoing = roads[outgoingId];
+  result.route.x = outgoingId;
+  result.route.w = PHASE_ROAD;
+  result.motion.x = outgoing.geometry1.z + overflow;
+
+  let rng = nextRoutingRng(result.status.y);
+  result.status.y = rng;
+  if (outgoing.ids.w > 0u) {
+    let choice = rng % outgoing.ids.w;
+    let connectorId = transitionConnectorIds[outgoing.ids.z + choice];
+    result.route.y = connectors[connectorId].ids.y;
+    result.route.z = connectorId;
+  }
+  return result;
+}
+
+fn advanceAlongRoute(state: VehicleState, distance: f32) -> VehicleState {
+  var result = state;
+  if (result.route.w == PHASE_ROAD) {
+    let road = roads[result.route.x];
+    let connectorStart = road.geometry1.x - road.geometry1.z;
+    let nextDistance = result.motion.x + distance;
+    if (nextDistance < connectorStart) {
+      result.motion.x = nextDistance;
+      return result;
+    }
+
+    let connectorDistance = max(0.0, nextDistance - connectorStart);
+    result.route.w = PHASE_CONNECTOR;
+    result.motion.x = connectorDistance;
+    let connector = connectors[result.route.z];
+    if (connectorDistance >= connector.metric.x) {
+      return finishConnector(
+        result,
+        connectorDistance - connector.metric.x,
+      );
+    }
+    return result;
+  }
+
+  let connector = connectors[result.route.z];
+  let nextDistance = result.motion.x + distance;
+  if (nextDistance >= connector.metric.x) {
+    return finishConnector(result, nextDistance - connector.metric.x);
+  }
+  result.motion.x = nextDistance;
+  return result;
+}
+
+@compute @workgroup_size(64)
+fn moveVehicles(@builtin(global_invocation_id) globalId: vec3u) {
+  let vehicleId = globalId.x;
+  if (vehicleId >= params.vehicleCount) {
+    return;
+  }
+
+  let source = sourceVehicles[vehicleId];
+  if (source.status.w == 0u) {
+    destinationVehicles[vehicleId] = source;
+    return;
+  }
+
+  let proposal = proposals[vehicleId];
+  var state = source;
+  var hasJunctionPermission = state.route.w == PHASE_CONNECTOR;
+  if (state.route.w == PHASE_ROAD) {
+    let destinationNode = roads[state.route.x].ids.y;
+    hasJunctionPermission = state.status.z == destinationNode ||
+      junctions[destinationNode].owner == vehicleId;
+    if (
+      state.status.z == NONE &&
+      junctions[destinationNode].owner == vehicleId
+    ) {
+      state.status.z = destinationNode;
+    }
+  }
+
+  var targetSpeed = select(
+    proposal.motion.w,
+    proposal.motion.z,
+    hasJunctionPermission,
+  );
+  // Permission may be granted while still on the guarded approach. The
+  // ownership marker then carries this limit across the connector and down
+  // the exit lane until the rear-clearance test releases the junction.
+  let junctionSpeedLimited = hasJunctionPermission || state.status.z != NONE;
+  if (junctionSpeedLimited) {
+    targetSpeed = min(targetSpeed, JUNCTION_SPEED_LIMIT);
+  }
+  let acceleration = vehicleAcceleration(state.status.x);
+  let braking = vehicleBraking(state.status.x);
+  var nextSpeed = state.motion.y;
+  if (nextSpeed < targetSpeed) {
+    nextSpeed = min(targetSpeed, nextSpeed + acceleration * params.dt);
+  } else {
+    nextSpeed = max(targetSpeed, nextSpeed - braking * params.dt);
+  }
+  // Normal approach braking remains profile-bounded above. A high-speed debug
+  // fixture or same-step grant still cannot cross road/curve geometry above
+  // the hard junction limit.
+  if (junctionSpeedLimited) {
+    nextSpeed = min(nextSpeed, JUNCTION_SPEED_LIMIT);
+  }
+
+  // proposal.motion.x is the current bumper-to-bumper distance.  Freezing the
+  // baseline leader and preserving the two-metre remainder is conservative,
+  // but guarantees simultaneous movement can never consume the safety gap.
+  var maximumTravel = max(0.0, proposal.motion.x - MINIMUM_GAP);
+  if (!hasJunctionPermission && state.route.w == PHASE_ROAD) {
+    maximumTravel = min(maximumTravel, max(0.0, proposal.motion.y));
+  }
+  var travel = max(0.0, nextSpeed * params.dt);
+  if (travel > maximumTravel) {
+    travel = maximumTravel;
+    nextSpeed = select(0.0, travel / params.dt, params.dt > 0.0);
+  }
+  state.motion.y = nextSpeed;
+  state = advanceAlongRoute(state, travel);
+
+  // Arbitration is the only writer of ownership.  Once it has observed the
+  // rear beyond D, movement drops the matching per-vehicle ownership marker.
+  if (state.status.z != NONE && state.route.w == PHASE_ROAD) {
+    let ownedNode = state.status.z;
+    let road = roads[state.route.x];
+    let rear = state.motion.x - vehicleLength(state.status.x) * 0.5;
+    if (
+      road.ids.x == ownedNode &&
+      rear >= road.geometry1.w - JUNCTION_CLEARANCE_EPSILON &&
+      junctions[ownedNode].owner != vehicleId
+    ) {
+      state.status.z = NONE;
+    }
+  }
+
+  destinationVehicles[vehicleId] = state;
+}
+
+@compute @workgroup_size(64)
+fn writeRenderPoses(@builtin(global_invocation_id) globalId: vec3u) {
+  let vehicleId = globalId.x;
+  if (vehicleId >= params.vehicleCount) {
+    return;
+  }
+
+  let state = sourceVehicles[vehicleId];
+  let typeId = state.status.x;
+  var position = vec2f(0.0);
+  var heading = 0.0;
+  if (state.route.w == PHASE_ROAD) {
+    let road = roads[state.route.x];
+    let direction = road.geometry0.zw;
+    position = road.geometry0.xy + direction * state.motion.x;
+    heading = atan2(direction.y, direction.x);
+  } else {
+    let connector = connectors[state.route.z];
+    let t = connectorTAtDistance(connector, state.motion.x);
+    position = bezierPoint(connector, t);
+    let tangent = bezierTangent(connector, t);
+    heading = atan2(tangent.y, tangent.x);
+  }
+
+  let height = vehicleHeight(typeId);
+  renderVehicles[vehicleId] = VehicleRenderState(
+    vec4f(position.x, 0.05 + height * 0.5, position.y, heading),
+    vec4f(
+      vehicleLength(typeId),
+      height,
+      vehicleWidth(typeId),
+      f32(typeId),
+    ),
+  );
+}
