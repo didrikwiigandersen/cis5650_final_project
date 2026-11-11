@@ -39,3 +39,14 @@ console.log("Outgoing segments by node", graph.outgoingSegmentIds);
     └─────────┴────┴────────────┴──────────┴─────────────┴─────────────┘
     Outgoing segments by node [ [ 0, 2 ], [ 1, 4 ], [ 3, 6 ], [ 5, 7 ] ]
 */
+
+// === Test boundary IDs ===
+
+import { getBoundaryNodeIds } from "./graphHelpers";
+
+console.log("\nBoundary Test\n=============")
+const boundaryIds = getBoundaryNodeIds(graph);
+console.log("Boundary intersection IDs", boundaryIds);
+
+// Expected output on default 8x8 grid:
+// [0, 1, 2, 3]

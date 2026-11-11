@@ -3,6 +3,7 @@ import shader from "./plane.wgsl?raw";
 
 import { buildCityVertices } from "./city/buildCityVertices";
 import { generateRoadGraph } from "./city/generateRoadGraph";
+import { packRoadSegments } from "./city/packRoadSegments";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
@@ -30,6 +31,17 @@ async function main() {
 
   const graph = generateRoadGraph(config);
   const positions = buildCityVertices(graph, config);
+
+  // GPU setup
+  const packedRoads = packRoadSegments(graph.segments, config.laneWidth);
+  const roadSegmentsBuffer = device.createBuffer({
+    label: "Road segment geometry",
+    size: packedRoads.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+
+  device.queue.writeBuffer(roadSegmentsBuffer, 0, packedRoads);
+  // ------
 
   const vertices = device.createBuffer({
     size: positions.byteLength,
