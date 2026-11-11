@@ -1,6 +1,7 @@
 // World coordinates (in meters)
 // +X is EAST and +Z is SOUTH.
 export type Vec2 = readonly [x: number, z: number];
+export type Vec3 = readonly [number, number, number];
 
 // Input to city generation (intial configuration)
 export interface CityConfig {
@@ -37,4 +38,14 @@ export interface RoadGraph {
   intersections: Intersection[];
   segments: RoadSegment[];
   outgoingSegmentIds: number[][];
+}
+
+// Single building data
+export interface BuildingInstance {
+  id: number;
+  blockX: number;
+  blockZ: number;
+  center: Vec3;
+  size: Vec3; // Width, height, depth.
+  styleId: number;
 }
