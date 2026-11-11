@@ -1,11 +1,12 @@
 import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
+import { generateCity } from "./city/generateCity";
 import { buildCityVertices } from "./city/buildCityVertices";
-import { generateRoadGraph } from "./city/generateRoadGraph";
 import { packRoadSegments } from "./city/packRoadSegments";
-import { generateBuildings } from "./city/generateBuildings";
 import { createBuildingRenderer } from "./graphics/buildingRenderer";
+import { createSampleVehicles } from "./city/createSampleVehicles";
+import { createVehicleRenderer } from "./graphics/vehicleRenderer";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
@@ -31,10 +32,10 @@ async function main() {
     seed: 12345,
   };
 
-  const graph = generateRoadGraph(config);
-  const positions = buildCityVertices(graph, config);
-
-  const buildings = generateBuildings(config);
+  const city = generateCity(config);
+  const graph = city.roadGraph;
+  const buildings = city.buildings;
+  const positions = buildCityVertices(graph, city.config);
 
   // Print buildings scheme to console
   console.log("Building count", buildings.length);
@@ -70,6 +71,24 @@ async function main() {
     buildings,
   );
 
+  const sampleVehicles = createSampleVehicles(graph);
+  const vehicleCount = sampleVehicles.length / 8;
+
+  const vehicleBuffer = device.createBuffer({
+    label: "Sample vehicle render states",
+    size: Math.max(32, sampleVehicles.byteLength),
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+
+  device.queue.writeBuffer(vehicleBuffer, 0, sampleVehicles);
+
+  const drawVehicles = await createVehicleRenderer(
+    device,
+    format,
+    cameraBuffer,
+    vehicleBuffer,
+  );
+
   const module = device.createShaderModule({ code: shader });
   const pipeline = await device.createRenderPipelineAsync({
     layout: "auto",
@@ -99,6 +118,7 @@ async function main() {
 
   let depthTexture: GPUTexture | undefined;
   let lastTime = performance.now();
+
   function frame(now: number) {
     const scale = Math.min(
       devicePixelRatio,
@@ -152,7 +172,10 @@ async function main() {
     pass.setBindGroup(0, cameraBindGroup);
     pass.setVertexBuffer(0, vertices);
     pass.draw(positions.length / 3);
+
     drawBuildings(pass);
+    drawVehicles(pass, vehicleCount);
+
     pass.end();
     device.queue.submit([encoder.finish()]);
     requestAnimationFrame(frame);

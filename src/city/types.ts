@@ -49,3 +49,9 @@ export interface BuildingInstance {
   size: Vec3; // Width, height, depth.
   styleId: number;
 }
+
+export interface CityData {
+  config: CityConfig;
+  roadGraph: RoadGraph;
+  buildings: BuildingInstance[];
+}
