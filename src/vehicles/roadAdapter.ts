@@ -1,3 +1,4 @@
+import { offsetPath, pathLength, samplePath } from "../city/geometry";
 import type { RoadGraph } from "../city/types";
 import { MINIMUM_GAP, VEHICLE_PROFILES } from "./profiles";
 import type {
@@ -11,7 +12,8 @@ import type {
 
 /** Number of equal-t intervals used by each cumulative cubic arc-length table. */
 export const CONNECTOR_ARC_LUT_INTERVALS = 32;
-export const ROAD_GPU_STRIDE = 48;
+export const ROAD_GPU_STRIDE = 64;
+export const VEHICLE_BIN_SIZE = 12;
 export const CONNECTOR_GPU_STRIDE = 208;
 
 const CONNECTOR_LUT_PACKED_FLOATS = 36;
@@ -20,8 +22,10 @@ const MINIMUM_LENGTH_EPSILON = 1e-3;
 const TURN_HANDLE_FRACTION = 2 / 3;
 
 export interface PackedVehicleRoadData {
-  /** One 48-byte record per road: 8 f32 followed by 4 u32. */
+  /** One 64-byte record per road: 8 f32, 4 route IDs, 4 path/bin indices. */
   readonly roads: ArrayBuffer;
+  readonly points: ArrayBuffer;
+  readonly spatialBinCount: number;
   /** One 208-byte record per connector: 12 f32, 4 u32, then 36 f32. */
   readonly connectors: ArrayBuffer;
   /** Connector IDs flattened in the order described by each road record. */
@@ -145,7 +149,11 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
     assertVec2(node.position, `intersection ${index} position`);
   }
 
-  const guardDistance = laneWidth + Math.hypot(6, 1.25) + MINIMUM_GAP;
+  const complex = graph.segments.some(segment => segment.path.length > 2 ||
+    Math.abs(segment.end[0] - segment.start[0]) > GEOMETRY_EPSILON && Math.abs(segment.end[1] - segment.start[1]) > GEOMETRY_EPSILON);
+  // Preserve grid behavior. Extra radial clearance protects rotated bus bodies
+  // on diagonal/bent approaches as well as the larger connector envelope.
+  const guardDistance = laneWidth + Math.hypot(6, 1.25) + MINIMUM_GAP + (complex ? 2 : 0);
   const longestVehicle = Math.max(...VEHICLE_PROFILES.map((profile) => profile.length));
   const minimumSegmentLength = 2 * guardDistance + longestVehicle + MINIMUM_LENGTH_EPSILON;
   const sourceMembership = new Uint8Array(graph.segments.length);
@@ -172,46 +180,22 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
       throw new RangeError(`Segment ${index} speedLimit must be positive.`);
     }
 
-    const dx = segment.end[0] - segment.start[0];
-    const dz = segment.end[1] - segment.start[1];
-    const measuredLength = Math.hypot(dx, dz);
-    if (!(measuredLength > 0) || !closeEnough(segment.length, measuredLength)) {
-      throw new RangeError(
-        `Segment ${index} length (${segment.length}) does not match its endpoints (${measuredLength}).`,
-      );
+    if (!closeEnough(segment.length, pathLength(segment.path))) {
+      throw new RangeError(`Segment ${index} length does not match its polyline.`);
     }
-    if (Math.abs(dx) > GEOMETRY_EPSILON && Math.abs(dz) > GEOMETRY_EPSILON) {
-      throw new RangeError(`Segment ${index} is diagonal; only axis-aligned grid roads are supported.`);
+    // City lanes stop at junction approaches. The vehicle engine uses full-road
+    // coordinates for its guards, so reconstruct the untrimmed physical lane.
+    const street = graph.streets[segment.streetId];
+    if (!street) throw new RangeError(`Segment ${index} references a missing street.`);
+    const centerline = segment.fromNodeId === street.fromNodeId ? street.centerline : [...street.centerline].reverse();
+    const path = offsetPath(centerline, street.oneWay ? 0 : laneWidth / 2);
+    const length = pathLength(path);
+    if (length < minimumSegmentLength) {
+      throw new RangeError(`Segment ${index} is too short (${length}); vehicle simulation requires at least ${minimumSegmentLength} m for two guards and a bus.`);
     }
-    if (segment.length < minimumSegmentLength) {
-      throw new RangeError(
-        `Segment ${index} is too short (${segment.length}); vehicle simulation requires at least ${minimumSegmentLength} m for two guards and a bus.`,
-      );
-    }
-
-    const from = graph.intersections[segment.fromNodeId]!;
-    const to = graph.intersections[segment.toNodeId]!;
-    const nodeDx = to.position[0] - from.position[0];
-    const nodeDz = to.position[1] - from.position[1];
-    if (
-      !closeEnough(Math.hypot(nodeDx, nodeDz), segment.length) ||
-      (nodeDx * dx + nodeDz * dz <= 0) ||
-      (Math.abs(nodeDx) > GEOMETRY_EPSILON && Math.abs(nodeDz) > GEOMETRY_EPSILON)
-    ) {
-      throw new RangeError(
-        `Segment ${index} geometry is inconsistent with its intersection endpoints.`,
-      );
-    }
-
-    validatedSegments.push({
-      id: index,
-      fromNodeId: segment.fromNodeId,
-      toNodeId: segment.toNodeId,
-      start: [segment.start[0], segment.start[1]],
-      direction: [dx / measuredLength, dz / measuredLength],
-      length: segment.length,
-      speedLimit: segment.speedLimit,
-    });
+    const direction = samplePath(path, length - laneWidth).direction;
+    validatedSegments.push({ id: index, fromNodeId: segment.fromNodeId, toNodeId: segment.toNodeId,
+      start: path[0], path, direction, length, speedLimit: segment.speedLimit });
   }
 
   for (let nodeId = 0; nodeId < graph.outgoingSegmentIds.length; nodeId++) {
@@ -248,40 +232,22 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
   const handleLength = laneWidth * TURN_HANDLE_FRACTION;
 
   for (const incoming of validatedSegments) {
-    const allOutgoing = graph.outgoingSegmentIds[incoming.toNodeId]!;
-    if (allOutgoing.length === 0) {
-      throw new RangeError(
-        `Destination node ${incoming.toNodeId} of segment ${incoming.id} has no outgoing road.`,
-      );
-    }
-    const nonReverse = allOutgoing.filter(
-      (candidateId) => graph.segments[candidateId]!.toNodeId !== incoming.fromNodeId,
-    );
-    const candidates = nonReverse.length > 0 ? nonReverse : allOutgoing;
+    // Reuse the city's legal movement adjacency, including explicit dead-end turns.
+    const candidates = graph.outgoingMovementIds[incoming.id].map(id => graph.movements[id].toSegmentId);
     const connectorOffset = transitionConnectorIds.length;
 
     for (const outgoingId of candidates) {
       const outgoing = validatedSegments[outgoingId]!;
-      const p0: Vec2 = [
-        incoming.start[0] + incoming.direction[0] * (incoming.length - laneWidth),
-        incoming.start[1] + incoming.direction[1] * (incoming.length - laneWidth),
-      ];
-      const p1: Vec2 = [
-        p0[0] + incoming.direction[0] * handleLength,
-        p0[1] + incoming.direction[1] * handleLength,
-      ];
-      const p3: Vec2 = [
-        outgoing.start[0] + outgoing.direction[0] * laneWidth,
-        outgoing.start[1] + outgoing.direction[1] * laneWidth,
-      ];
-      const p2: Vec2 = [
-        p3[0] - outgoing.direction[0] * handleLength,
-        p3[1] - outgoing.direction[1] * handleLength,
-      ];
+      const entrance = samplePath(incoming.path, incoming.length - laneWidth);
+      const exit = samplePath(outgoing.path, laneWidth);
+      const p0 = entrance.position;
+      const p1: Vec2 = [p0[0] + entrance.direction[0] * handleLength, p0[1] + entrance.direction[1] * handleLength];
+      const p3 = exit.position;
+      const p2: Vec2 = [p3[0] - exit.direction[0] * handleLength, p3[1] - exit.direction[1] * handleLength];
       const controlPoints: readonly [Vec2, Vec2, Vec2, Vec2] = [p0, p1, p2, p3];
       const center = graph.intersections[incoming.toNodeId]!.position;
       for (const point of controlPoints) {
-        validateControlPoint(point, center, laneWidth);
+        validateControlPoint(point, center, laneWidth * (complex ? 1.5 : 1));
       }
       const arcLengthLut = makeArcLengthLut(controlPoints);
       const arcLength = arcLengthLut[CONNECTOR_ARC_LUT_INTERVALS]!;
@@ -332,24 +298,6 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
   };
 }
 
-/** Returns the connector ID for a legal held intent, or `undefined`. */
-export function connectorIdForTransition(
-  roadData: VehicleRoadData,
-  incomingSegmentId: number,
-  outgoingSegmentId: number,
-): number | undefined {
-  const segment = roadData.segments[incomingSegmentId];
-  if (!segment) return undefined;
-  const end = segment.connectorOffset + segment.connectorCount;
-  for (let offset = segment.connectorOffset; offset < end; offset++) {
-    const connectorId = roadData.transitionConnectorIds[offset]!;
-    if (roadData.connectors[connectorId]!.outgoingSegmentId === outgoingSegmentId) {
-      return connectorId;
-    }
-  }
-  return undefined;
-}
-
 function connectorParameterAtDistance(connector: VehicleConnector, distance: number): number {
   const clamped = Math.min(Math.max(distance, 0), connector.arcLength);
   if (clamped <= 0) return 0;
@@ -382,9 +330,9 @@ export function vehiclePoseAt(
   if (state.phase === 0) {
     const segment = roadData.segments[state.segmentId];
     if (!segment) throw new RangeError(`Unknown segment ${state.segmentId}.`);
-    x = segment.start[0] + segment.direction[0] * state.s;
-    z = segment.start[1] + segment.direction[1] * state.s;
-    [dx, dz] = segment.direction;
+    const sample = samplePath(segment.path, state.s);
+    [x, z] = sample.position;
+    [dx, dz] = sample.direction;
   } else {
     const connector = roadData.connectors[state.connectorId];
     if (!connector) throw new RangeError(`Unknown connector ${state.connectorId}.`);
@@ -408,6 +356,8 @@ export function vehiclePoseAt(
 /** Packs immutable road data into the exact compute-shader storage ABI. */
 export function packVehicleRoadData(roadData: VehicleRoadData): PackedVehicleRoadData {
   const roads = new ArrayBuffer(roadData.segments.length * ROAD_GPU_STRIDE);
+  const pointValues: number[] = [];
+  let spatialBinCount = 0;
   const roadFloats = new Float32Array(roads);
   const roadUints = new Uint32Array(roads);
   for (const segment of roadData.segments) {
@@ -429,6 +379,14 @@ export function packVehicleRoadData(roadData: VehicleRoadData): PackedVehicleRoa
       [segment.fromNodeId, segment.toNodeId, segment.connectorOffset, segment.connectorCount],
       base + 8,
     );
+    const binCount = Math.max(1, Math.ceil(segment.length / VEHICLE_BIN_SIZE));
+    roadUints.set([pointValues.length / 4, segment.path.length, 4 + spatialBinCount, binCount], base + 12);
+    spatialBinCount += binCount;
+    let distance = 0;
+    segment.path.forEach((point, i) => {
+      if (i) distance += Math.hypot(point[0] - segment.path[i - 1][0], point[1] - segment.path[i - 1][1]);
+      pointValues.push(point[0], point[1], distance, 0);
+    });
   }
 
   const connectors = new ArrayBuffer(roadData.connectors.length * CONNECTOR_GPU_STRIDE);
@@ -468,6 +426,8 @@ export function packVehicleRoadData(roadData: VehicleRoadData): PackedVehicleRoa
 
   return {
     roads,
+    points: new Float32Array(pointValues).buffer,
+    spatialBinCount,
     connectors,
     transitionConnectorIds: new Uint32Array(roadData.transitionConnectorIds).buffer,
   };

@@ -1,4 +1,4 @@
-// Vehicle compute state is deliberately path-based: straight-road distance and
+// Vehicle compute state is deliberately path-based: polyline road distance and
 // connector arc distance are both metres.  The CPU adapter owns all topology
 // and curve construction; these passes only advance a fixed snapshot.
 
@@ -30,13 +30,14 @@ struct VehicleState {
   status: vec4u,
 }
 
-// 48 bytes. geometry0 = start.xz, unit direction.xz.
+// 64 bytes. geometry0 = start.xz, destination-approach tangent.xz.
 // geometry1 = length, speed limit, lane width, guard distance.
 // ids = source node, destination node, transition offset/count.
 struct Road {
   geometry0: vec4f,
   geometry1: vec4f,
   ids: vec4u,
+  path: vec4u, // point offset/count and longitudinal bin offset/count
 }
 
 // 208 bytes. The LUT contains 33 cumulative arc lengths in metres; the final
@@ -78,6 +79,35 @@ struct VehicleRenderState {
 @group(0) @binding(6) var<storage, read_write> junctions: array<Junction>;
 @group(0) @binding(7) var<storage, read_write> destinationVehicles: array<VehicleState>;
 @group(0) @binding(8) var<storage, read_write> renderVehicles: array<VehicleRenderState>;
+@group(0) @binding(9) var<storage, read> pathPoints: array<vec4f>;
+// Header: link base, capacity, entering-connector head base, request head base.
+// Heads follow the header, then three per-vehicle link arrays. No bin overflow.
+@group(0) @binding(10) var<storage, read_write> spatial: array<atomic<u32>>;
+const BIN_SIZE: f32 = 12.0;
+
+@compute @workgroup_size(64)
+fn clearSpatialIndex(@builtin(global_invocation_id) id: vec3u) {
+  let head = 4u + id.x;
+  if (head < atomicLoad(&spatial[0])) { atomicStore(&spatial[head], NONE); }
+}
+
+@compute @workgroup_size(64)
+fn buildSpatialIndex(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= params.vehicleCount) { return; }
+  let v = sourceVehicles[i];
+  if (v.status.w == 0u) { return; }
+  let road = roads[v.route.x];
+  let localBin = select(min(u32(v.motion.x / BIN_SIZE), road.path.w - 1u), road.path.w - 1u, v.route.w == PHASE_CONNECTOR);
+  let previous = atomicExchange(&spatial[road.path.z + localBin], i);
+  let links = atomicLoad(&spatial[0]);
+  atomicStore(&spatial[links + i], previous);
+  if (v.route.w == PHASE_CONNECTOR) {
+    let exitId = connectors[v.route.z].ids.y;
+    let previousEntry = atomicExchange(&spatial[atomicLoad(&spatial[2]) + exitId], i);
+    atomicStore(&spatial[links + atomicLoad(&spatial[1]) + i], previousEntry);
+  }
+}
 
 fn vehicleLength(typeId: u32) -> f32 {
   return select(4.5, 12.0, typeId == 1u);
@@ -292,25 +322,25 @@ fn prepareRequests(@builtin(global_invocation_id) globalId: vec3u) {
 
   var freeGap = LARGE_DISTANCE;
   var incomingLeader = false;
-  var otherId = 0u;
-  loop {
-    if (otherId >= params.vehicleCount) {
-      break;
-    }
-    if (otherId != vehicleId) {
-      let other = sourceVehicles[otherId];
-      freeGap = min(freeGap, routeBumperGap(subject, other));
-      if (
-        subject.route.w == PHASE_ROAD &&
-        other.status.w != 0u &&
-        other.route.w == PHASE_ROAD &&
-        other.route.x == subject.route.x &&
-        other.motion.x > subject.motion.x
-      ) {
-        incomingLeader = true;
+  // Only the current and intended downstream road can contain leaders on the
+  // held route. Connector occupants are indexed in their incoming road's last bin.
+  for (var routeIndex = 0u; routeIndex < 2u; routeIndex++) {
+    let roadId = select(subject.route.x, subject.route.y, routeIndex == 1u);
+    if (roadId == NONE || roadId >= arrayLength(&roads)) { continue; }
+    let indexedRoad = roads[roadId];
+    for (var bin = 0u; bin < indexedRoad.path.w; bin++) {
+      var otherId = atomicLoad(&spatial[indexedRoad.path.z + bin]);
+      loop {
+        if (otherId == NONE) { break; }
+        if (otherId != vehicleId) {
+          let other = sourceVehicles[otherId];
+          freeGap = min(freeGap, routeBumperGap(subject, other));
+          if (subject.route.w == PHASE_ROAD && other.status.w != 0u && other.route.w == PHASE_ROAD &&
+              other.route.x == subject.route.x && other.motion.x > subject.motion.x) { incomingLeader = true; }
+        }
+        otherId = atomicLoad(&spatial[atomicLoad(&spatial[0]) + otherId]);
       }
     }
-    otherId += 1u;
   }
 
   let road = roads[subject.route.x];
@@ -363,10 +393,11 @@ fn prepareRequests(@builtin(global_invocation_id) globalId: vec3u) {
     request = vec4u(road.ids.y, subject.route.y, 1u, orientation);
   }
 
-  proposals[vehicleId] = Proposal(
-    vec4f(freeGap, stopDistance, targetFree, targetStopped),
-    request,
-  );
+  proposals[vehicleId] = Proposal(vec4f(freeGap, stopDistance, targetFree, targetStopped), request);
+  if (request.z != 0u) {
+    let previous = atomicExchange(&spatial[atomicLoad(&spatial[3]) + request.x], vehicleId);
+    atomicStore(&spatial[atomicLoad(&spatial[0]) + 2u * atomicLoad(&spatial[1]) + vehicleId], previous);
+  }
 }
 
 fn ownerStillInside(junctionId: u32, ownerId: u32) -> bool {
@@ -395,47 +426,29 @@ fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
   let requiredRear = outgoing.geometry1.w +
     vehicleLength(candidate.status.x) + MINIMUM_GAP;
 
-  var otherId = 0u;
-  loop {
-    if (otherId >= params.vehicleCount) {
-      break;
-    }
-    if (otherId != candidateId) {
-      let other = sourceVehicles[otherId];
-      if (other.status.w != 0u) {
+  // Inspect this receiving road, plus connectors currently entering it.
+  for (var bin = 0u; bin <= outgoing.path.w; bin++) {
+    let entryList = bin == outgoing.path.w;
+    let head = select(outgoing.path.z + bin, atomicLoad(&spatial[2]) + outgoingId, entryList);
+    var otherId = atomicLoad(&spatial[head]);
+    loop {
+      if (otherId == NONE) { break; }
+      if (otherId != candidateId) {
+        let other = sourceVehicles[otherId];
         let halfLength = vehicleLength(other.status.x) * 0.5;
-        if (
-          other.route.w == PHASE_ROAD &&
-          other.route.x == outgoingId
-        ) {
-          let rear = other.motion.x - halfLength;
-          if (rear < requiredRear) {
-            return false;
-          }
-        } else if (other.route.w == PHASE_CONNECTOR) {
+        if (other.route.w == PHASE_ROAD) {
+          if (other.motion.x - halfLength < requiredRear) { return false; }
+        } else {
           let connector = connectors[other.route.z];
-          // A vehicle still entering this road occupies its source end even
-          // before its center has reached the laneWidth road coordinate.
-          if (
-            connector.ids.y == outgoingId &&
-            connector.ids.z == outgoing.ids.x
-          ) {
-            return false;
-          }
-          // Preserve the tail of a vehicle leaving the receiving road.
-          if (connector.ids.x == outgoingId) {
-            let rear =
-              (outgoing.geometry1.x - outgoing.geometry1.z) +
-              other.motion.x - halfLength;
-            if (rear < requiredRear) {
-              return false;
-            }
-          }
+          if (connector.ids.y == outgoingId && connector.ids.z == outgoing.ids.x) { return false; }
+          if (connector.ids.x == outgoingId && outgoing.geometry1.x - outgoing.geometry1.z + other.motion.x - halfLength < requiredRear) { return false; }
         }
       }
+      let linkOffset = atomicLoad(&spatial[0]) + select(0u, atomicLoad(&spatial[1]), entryList);
+      otherId = atomicLoad(&spatial[linkOffset + otherId]);
     }
-    otherId += 1u;
   }
+
   return true;
 }
 
@@ -460,30 +473,23 @@ fn arbitrateJunctions(@builtin(global_invocation_id) globalId: vec3u) {
     return;
   }
 
-  var offset = 0u;
+  // Min cyclic rank reproduces round-robin fairness independently of atomic
+  // insertion order, without scanning every vehicle for every junction.
+  var best = NONE;
+  var bestRank = NONE;
+  var candidateId = atomicLoad(&spatial[atomicLoad(&spatial[3]) + junctionId]);
   loop {
-    if (offset >= params.vehicleCount) {
-      break;
-    }
-    let candidateId = select(
-      (junction.cursor + 1u + offset) % params.vehicleCount,
-      offset,
-      junction.cursor == NONE,
-    );
+    if (candidateId == NONE) { break; }
     let proposal = proposals[candidateId];
-    if (
-      proposal.request.z != 0u &&
-      proposal.request.x == junctionId &&
-      approachIsGreen(proposal.request.w, params.time) &&
-      receivingLaneIsClear(candidateId, proposal.request.y)
-    ) {
-      junction.owner = candidateId;
-      junction.cursor = candidateId;
-      junctions[junctionId] = junction;
-      return;
+    let rank = select((candidateId + params.vehicleCount - ((junction.cursor + 1u) % params.vehicleCount)) % params.vehicleCount,
+      candidateId, junction.cursor == NONE);
+    if (rank < bestRank && approachIsGreen(proposal.request.w, params.time) && receivingLaneIsClear(candidateId, proposal.request.y)) {
+      best = candidateId;
+      bestRank = rank;
     }
-    offset += 1u;
+    candidateId = atomicLoad(&spatial[atomicLoad(&spatial[0]) + 2u * atomicLoad(&spatial[1]) + candidateId]);
   }
+  if (best != NONE) { junction.owner = best; junction.cursor = best; }
 
   junctions[junctionId] = junction;
 }
@@ -512,6 +518,9 @@ fn finishConnector(state: VehicleState, overflow: f32) -> VehicleState {
     let connectorId = transitionConnectorIds[outgoing.ids.z + choice];
     result.route.y = connectors[connectorId].ids.y;
     result.route.z = connectorId;
+  } else {
+    result.route.y = NONE;
+    result.route.z = NONE;
   }
   return result;
 }
@@ -650,8 +659,16 @@ fn writeRenderPoses(@builtin(global_invocation_id) globalId: vec3u) {
   var heading = 0.0;
   if (state.route.w == PHASE_ROAD) {
     let road = roads[state.route.x];
-    let direction = road.geometry0.zw;
-    position = road.geometry0.xy + direction * state.motion.x;
+    var a = pathPoints[road.path.x];
+    var b = pathPoints[road.path.x + 1u];
+    for (var i = 1u; i < road.path.y; i++) {
+      b = pathPoints[road.path.x + i];
+      if (state.motion.x <= b.z || i == road.path.y - 1u) { break; }
+      a = b;
+    }
+    let t = clamp((state.motion.x - a.z) / max(0.0001, b.z - a.z), 0.0, 1.0);
+    position = mix(a.xy, b.xy, t);
+    let direction = b.xy - a.xy;
     heading = atan2(direction.y, direction.x);
   } else {
     let connector = connectors[state.route.z];

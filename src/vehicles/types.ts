@@ -37,8 +37,10 @@ export interface VehicleRoadSegment {
   readonly id: number;
   readonly fromNodeId: number;
   readonly toNodeId: number;
-  /** Existing lane-center endpoint; it is already offset for right-hand traffic. */
+  /** Full-road start, offset for right-hand traffic (before city approach trimming). */
   readonly start: Vec2;
+  readonly path: readonly Vec2[];
+  /** Tangent on the destination approach, used by signals. */
   readonly direction: Vec2;
   readonly length: number;
   readonly speedLimit: number;
@@ -161,6 +163,7 @@ export interface VehicleSystem {
   reset(options: VehicleSpawnOptions): VehicleResetResult;
   setPaused(paused: boolean): void;
   encodeFrame(encoder: GPUCommandEncoder, frameDt: number): void;
+  encodeStep(encoder: GPUCommandEncoder): void;
   destroy(): void;
 
   /** Call only after submitting any encoder previously passed to encodeFrame. */
@@ -169,11 +172,4 @@ export interface VehicleSystem {
     explicitStates: readonly VehicleDebugStateInput[],
     options?: { readonly simulationTime?: number },
   ): void;
-}
-
-export type SignalColor = "green" | "amber" | "red";
-
-export interface SignalPhase {
-  readonly eastWest: SignalColor;
-  readonly northSouth: SignalColor;
 }

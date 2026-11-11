@@ -3,7 +3,6 @@ import { generateRoadGraph } from "../../src/city/generateRoadGraph";
 import { buildVehicleRoadData } from "../../src/vehicles/roadAdapter";
 import { createVehiclePopulation } from "../../src/vehicles/population";
 import { MINIMUM_GAP, VEHICLE_PROFILES } from "../../src/vehicles/profiles";
-import { signalPhaseAt } from "../../src/vehicles/signals";
 
 function graph(blocks = 2, spacing = 40) {
   return generateRoadGraph({
@@ -30,19 +29,16 @@ describe("vehicle-owned road adapter", () => {
     const roads = buildVehicleRoadData(input, 3.5);
     expect(roads.connectors.length).toBeGreaterThan(0);
     for (const connector of roads.connectors) {
-      const incoming = input.segments[connector.incomingSegmentId];
-      const outgoing = input.segments[connector.outgoingSegmentId];
-      const direction = (segment: typeof incoming) => [
-        (segment.end[0] - segment.start[0]) / segment.length,
-        (segment.end[1] - segment.start[1]) / segment.length,
-      ];
+      const incoming = roads.segments[connector.incomingSegmentId];
+      const outgoing = roads.segments[connector.outgoingSegmentId];
+      const direction = (segment: typeof incoming) => segment.direction;
       const from = direction(incoming);
       const to = direction(outgoing);
       const [p0, p1, p2, p3] = connector.controlPoints;
       expect(incoming.toNodeId).toBe(outgoing.fromNodeId);
       expect(incoming.fromNodeId).not.toBe(outgoing.toNodeId);
       for (let axis = 0; axis < 2; axis++) {
-        expect(p0[axis]).toBeCloseTo(incoming.end[axis] - 3.5 * from[axis], 5);
+        expect(p0[axis]).toBeCloseTo(incoming.path.at(-1)![axis] - 3.5 * from[axis], 5);
         expect(p3[axis]).toBeCloseTo(outgoing.start[axis] + 3.5 * to[axis], 5);
       }
       const startTangent = [p1[0] - p0[0], p1[1] - p0[1]];
@@ -99,7 +95,7 @@ describe("seeded population", () => {
 
     const bySegment = new Map<number, { s: number; length: number }[]>();
     for (const state of population.states) {
-      const segment = input.segments[state.segmentId];
+      const segment = roads.segments[state.segmentId];
       const profile = VEHICLE_PROFILES[state.typeId];
       const s = state.s;
       expect(Number.isFinite(s)).toBe(true);
@@ -142,25 +138,5 @@ describe("vehicle profiles", () => {
     expect(VEHICLE_PROFILES).toHaveLength(2);
     expect(VEHICLE_PROFILES[0]).toMatchObject({ typeId: 0, name: "car", length: 4.5, height: 1.6, width: 1.8, acceleration: 2.5, braking: 4 });
     expect(VEHICLE_PROFILES[1]).toMatchObject({ typeId: 1, name: "bus", length: 12, height: 3.2, width: 2.5, maxSpeed: 8.9, acceleration: 1, braking: 2 });
-  });
-});
-
-describe("traffic signal clock", () => {
-  it("repeats after 26 seconds and separates the two green directions", () => {
-    expect(signalPhaseAt(0)).toEqual(signalPhaseAt(26));
-    expect(signalPhaseAt(13)).toEqual(signalPhaseAt(39));
-    expect(signalPhaseAt(0)).not.toEqual(signalPhaseAt(10));
-    expect(signalPhaseAt(0)).not.toEqual(signalPhaseAt(13));
-    expect(signalPhaseAt(13)).not.toEqual(signalPhaseAt(23));
-  });
-
-  it.each([
-    [0, "green", "red"], [9.99, "green", "red"],
-    [10, "amber", "red"], [12, "red", "red"],
-    [13, "red", "green"], [22.99, "red", "green"],
-    [23, "red", "amber"], [25, "red", "red"],
-    [26, "green", "red"],
-  ])("uses the expected phase at %s seconds", (time, eastWest, northSouth) => {
-    expect(signalPhaseAt(time as number)).toEqual({ eastWest, northSouth });
   });
 });

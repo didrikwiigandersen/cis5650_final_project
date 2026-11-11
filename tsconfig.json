@@ -3,10 +3,16 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["@webgpu/types", "vite/client"],
+    "types": [
+      "@webgpu/types",
+      "vite/client"
+    ],
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "tests/**/*.ts"
+  ]
 }

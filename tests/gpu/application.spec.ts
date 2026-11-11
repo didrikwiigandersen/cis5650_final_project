@@ -8,7 +8,7 @@ test("renders the city and integrates pause, camera, reset, validation, and capa
   });
   await page.goto("/");
   await expect(page.locator("#pause")).toBeEnabled({ timeout: 30_000 });
-  await expect(page.locator("#population")).toHaveText("Vehicles: 300 / 300 Cars: 270 Buses: 30");
+  await expect(page.locator("#population")).toHaveText("Vehicles: 2,000 / 2,000 Cars: 1,800 Buses: 200");
   await expect(page.locator("#status")).toHaveAttribute("data-error", "false");
   const canvas = page.locator("#scene");
   await page.locator("#pause").click();

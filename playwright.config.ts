@@ -10,7 +10,8 @@ export default defineConfig({
   use: {
     browserName: "chromium",
     channel: "chrome",
-    headless: false,
+    headless: process.env.GPU_HEADLESS === "1",
+    launchOptions: { args: process.env.GPU_HEADLESS === "1" ? ["--enable-unsafe-webgpu"] : [] },
     baseURL: "http://127.0.0.1:5173",
     viewport: { width: 1280, height: 800 },
     screenshot: "only-on-failure",

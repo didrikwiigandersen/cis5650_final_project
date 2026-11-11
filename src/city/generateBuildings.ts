@@ -1,4 +1,5 @@
-import type { BuildingInstance, CityConfig } from "./types";
+import type { BuildingInstance, CityConfig, RoadGraph, Vec2 } from "./types";
+import { pointSegmentDistance } from "./geometry";
 import { random } from "../utils/random";
 
 /**
@@ -8,7 +9,7 @@ import { random } from "../utils/random";
  * (3) Returns a list of generated building instances
  */
 
-export function generateBuildings(config: CityConfig): BuildingInstance[] {
+export function generateBuildings(config: CityConfig, graph?: RoadGraph): BuildingInstance[] {
   const setback = 2; // gap between pavement and buildings
   const lotSize = config.blockSpacing - 2 * (config.laneWidth + setback);
 
@@ -33,8 +34,8 @@ export function generateBuildings(config: CityConfig): BuildingInstance[] {
   for (let blockZ = 0; blockZ < config.blocksZ; blockZ++) {
     for (let blockX = 0; blockX < config.blocksX; blockX++) {
       const occupied = rng() < config.buildingDensity; // Probability of having a building
-      const width = lotSize * (0.65 + rng() * 0.35);
-      const depth = lotSize * (0.65 + rng() * 0.35);
+      const width = lotSize * (0.45 + rng() * 0.25);
+      const depth = lotSize * (0.45 + rng() * 0.25);
       const height = 8 + rng() * 52;
       const styleId = Math.floor(rng() * 4); // presets
 
@@ -42,6 +43,13 @@ export function generateBuildings(config: CityConfig): BuildingInstance[] {
       if (!occupied) {
         continue;
       }
+
+      const center: Vec2 = [(blockX + 0.5) * config.blockSpacing, (blockZ + 0.5) * config.blockSpacing];
+      // Conservative footprint clearance: reject lots cut by a curved/diagonal road.
+      const radius = Math.hypot(width, depth) / 2;
+      if (graph && (graph.streets.some(street => street.centerline.slice(1).some((b, i) =>
+        pointSegmentDistance(center, street.centerline[i], b) < radius + street.laneWidth + setback)) ||
+        graph.intersections.some(node => Math.hypot(center[0] - node.position[0], center[1] - node.position[1]) < radius + graph.junctionRadius + setback))) continue;
 
       buildings.push({
         id: buildings.length,

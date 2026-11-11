@@ -1,3 +1,5 @@
+import { samplePath } from "../city/geometry";
+import { buildVehicleRoadData } from "../vehicles/roadAdapter";
 import type { RoadGraph } from "../city/types";
 import shader from "./trafficSignals.wgsl?raw";
 
@@ -10,14 +12,14 @@ export async function createTrafficSignalRenderer(
   laneWidth: number,
 ) {
   const packed = new Float32Array(graph.segments.length * 4);
-  for (const segment of graph.segments) {
-    const dx = (segment.end[0] - segment.start[0]) / segment.length;
-    const dz = (segment.end[1] - segment.start[1]) / segment.length;
+  for (const segment of buildVehicleRoadData(graph, laneWidth).segments) {
+    const sample = samplePath(segment.path, segment.length - laneWidth - 1);
+    const [dx, dz] = sample.direction;
     packed.set([
-      segment.end[0] - dx * (laneWidth + 1) - dz * laneWidth * 0.6,
-      segment.end[1] - dz * (laneWidth + 1) + dx * laneWidth * 0.6,
+      sample.position[0] - dz * laneWidth * 0.6,
+      sample.position[1] + dx * laneWidth * 0.6,
       Math.atan2(dz, dx),
-      Math.abs(dx) > Math.abs(dz) ? 0 : 1,
+      Math.abs(segment.direction[0]) >= Math.abs(segment.direction[1]) ? 0 : 1,
     ], segment.id * 4);
   }
   const signalBuffer = device.createBuffer({

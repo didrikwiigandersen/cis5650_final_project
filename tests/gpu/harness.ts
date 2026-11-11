@@ -1,5 +1,7 @@
+import { buildRoadGraph } from "../../src/city/buildRoadGraph";
 import { generateRoadGraph } from "../../src/city/generateRoadGraph";
-import { buildVehicleRoadData, createVehicleSystem } from "../../src/vehicles/vehicleSystem";
+import { createVehicleSystem } from "../../src/vehicles/vehicleSystem";
+import { buildVehicleRoadData } from "../../src/vehicles/roadAdapter";
 import type { VehicleDebugStateInput, VehicleTypeId } from "../../src/vehicles/types";
 import { overlappingBodies } from "./geometry";
 
@@ -27,14 +29,20 @@ async function initialize() {
   const device = await adapter.requestDevice();
   const errors: string[] = [];
   device.addEventListener("uncapturederror", (event) => errors.push(event.error.message));
-  const spacing = Number(new URL(location.href).searchParams.get("spacing") ?? 40);
-  const graph = generateRoadGraph({
-    blocksX: 2, blocksZ: 2, blockSpacing: spacing, laneWidth: 3.5,
+  const query = new URL(location.href).searchParams;
+  const spacing = Number(query.get("spacing") ?? 40);
+  const blocks = Number(query.get("blocks") ?? 2);
+  const cityGraph = query.get("sink") === "1" ? buildRoadGraph({ laneWidth: 3.5, nodes: [{ position: [0, 0] }, { position: [100, 0] }], streets: [{ fromNodeId: 0, toNodeId: 1, oneWay: true }] }) : generateRoadGraph({
+    blocksX: blocks, blocksZ: blocks, topology: query.get("topology") === "district" ? "district" : "grid", blockSpacing: spacing, laneWidth: 3.5,
     buildingDensity: 0, seed: 12345,
   });
-  const options = { count: 20, seed: 12345, busFraction: 0.1 };
-  const vehicleRoads = buildVehicleRoadData(graph, 3.5);
-  const system = await createVehicleSystem(device, graph, 3.5, options);
+  const options = { count: Number(query.get("vehicles") ?? 20), seed: 12345, busFraction: 0.1 };
+  const vehicleRoads = buildVehicleRoadData(cityGraph, 3.5);
+  // Fixtures use the engine's full-road coordinates, not trimmed city-lane distances.
+  const graph = { ...cityGraph, segments: cityGraph.segments.map((segment, id) => ({ ...segment,
+    start: vehicleRoads.segments[id].start, end: vehicleRoads.segments[id].path.at(-1)!,
+    path: vehicleRoads.segments[id].path, length: vehicleRoads.segments[id].length })) };
+  const system = await createVehicleSystem(device, cityGraph, 3.5, options);
 
   async function advance(steps: number, frameDt = 1 / 60) {
     for (let i = 0; i < steps; i++) {
@@ -65,9 +73,11 @@ async function initialize() {
       const connector = vehicleRoads.connectors[vehicle.connectorId];
       const validPhase = vehicle.phase === 0 || vehicle.phase === 1;
       return vehicle.id === index && vehicle.active && (vehicle.typeId === 0 || vehicle.typeId === 1)
-        && Boolean(segment && next && connector) && validPhase
-        && segment.toNodeId === next.fromNodeId
-        && connector.incomingSegmentId === segment.id && connector.outgoingSegmentId === next.id
+        && Boolean(segment) && validPhase
+        && (vehicleRoads.segments[vehicle.segmentId].connectorCount === 0
+          ? vehicle.phase === 0 && vehicle.nextSegmentId === 0xffffffff && vehicle.connectorId === 0xffffffff
+          : Boolean(next && connector) && segment.toNodeId === next.fromNodeId
+            && connector.incomingSegmentId === segment.id && connector.outgoingSegmentId === next.id)
         && vehicle.s <= (vehicle.phase === 0 ? segment.length : connector.arcLength) + 1e-3
         && (vehicle.ownedJunctionId === null || (vehicle.ownedJunctionId >= 0
           && vehicle.ownedJunctionId < graph.intersections.length));
@@ -108,6 +118,7 @@ async function initialize() {
   return {
     hardware,
     graph,
+    vehicleRoads,
     errors,
     advance,
     reset: (value: typeof options) => system.reset(value),

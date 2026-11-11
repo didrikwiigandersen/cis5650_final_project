@@ -1,3 +1,4 @@
+import type { CityConfig } from "./city/types";
 import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
@@ -18,6 +19,7 @@ const resetButton = document.querySelector<HTMLButtonElement>("#reset")!;
 const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
 const population = document.querySelector<HTMLParagraphElement>("#population")!;
 const clock = document.querySelector<HTMLParagraphElement>("#simulation-clock")!;
+const fps = document.querySelector<HTMLParagraphElement>("#fps-counter")!;
 let startupDevice: GPUDevice | undefined;
 
 async function main() {
@@ -35,10 +37,12 @@ async function main() {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format });
 
-  const config = {
-    blocksX: 8,
-    blocksZ: 8,
-    blockSpacing: 40,
+  const query = new URLSearchParams(location.search);
+  const config: CityConfig = {
+    blocksX: 16,
+    blocksZ: 16,
+    blockSpacing: 65,
+    topology: query.get("topology") === "grid" ? "grid" : "district",
     laneWidth: 3.5,
     buildingDensity: 0.75,
     seed: 12345,
@@ -68,7 +72,13 @@ async function main() {
     buildings,
   );
 
-  const initialOptions = { count: 300, seed: 12345, busFraction: 0.1 };
+  const initialOptions = { count: Number(query.get("vehicles") ?? 2000), seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
+  countInput.value = String(initialOptions.count);
+  busInput.value = String(initialOptions.busFraction * 100);
+  seedInput.value = String(initialOptions.seed);
+  const topologySelect = document.querySelector<HTMLSelectElement>("#topology")!;
+  topologySelect.value = config.topology!;
+  const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
   const vehicles = await createVehicleSystem(device, graph, config.laneWidth, initialOptions);
 
   const drawVehicles = await createVehicleRenderer(
@@ -104,7 +114,7 @@ async function main() {
     layout: pipeline.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: cameraBuffer } }],
   });
-  const camera = new Camera(canvas);
+  const camera = new Camera(canvas, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
 
   let depthTexture: GPUTexture | undefined;
   let lastTime = performance.now();
@@ -113,12 +123,24 @@ async function main() {
   let paused = false;
   let lastClockUpdate = -1;
   let disposed = false;
+  let pendingStep = false;
+  let fpsWindowStart: number | undefined;
+  let fpsFrameCount = 0;
+
+  function resetFps() {
+    fpsWindowStart = undefined;
+    fpsFrameCount = 0;
+    fps.textContent = "FPS: —";
+  }
+  document.addEventListener("visibilitychange", resetFps);
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     stopped = true;
     cancelAnimationFrame(animationFrame);
+    document.removeEventListener("visibilitychange", resetFps);
+    resetFps();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     camera.destroy();
     vehicles.destroy();
@@ -134,6 +156,7 @@ async function main() {
     dispose();
     resetButton.disabled = true;
     pauseButton.disabled = true;
+    stepButton.disabled = true;
     status.dataset.error = "true";
     status.textContent = `Simulation stopped: ${reason instanceof Error ? reason.message : String(reason)} Reload to restart.`;
     console.error(reason);
@@ -144,6 +167,7 @@ async function main() {
 
   function resetPopulation(options: typeof initialOptions) {
     const result = vehicles.reset(options);
+    pendingStep = false;
     vehicles.setPaused(paused);
     population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
     status.dataset.error = "false";
@@ -167,6 +191,14 @@ async function main() {
       status.textContent = "Enter a nonnegative whole vehicle count, a bus percentage from 0 to 100, and a seed from 0 to 4294967295.";
       return;
     }
+    if (topologySelect.value !== config.topology) {
+      query.set("topology", topologySelect.value);
+      query.set("vehicles", String(count));
+      query.set("seed", String(seed));
+      query.set("buses", String(busPercent));
+      location.search = query.toString();
+      return;
+    }
     try {
       resetPopulation({ count, seed, busFraction: busPercent / 100 });
     } catch (error) {
@@ -184,9 +216,19 @@ async function main() {
     lastClockUpdate = -1;
   });
 
+  stepButton.addEventListener("click", () => {
+    if (stopped) return;
+    paused = true;
+    vehicles.setPaused(true);
+    pauseButton.textContent = "Resume";
+    pauseButton.setAttribute("aria-pressed", "true");
+    pendingStep = true;
+    lastClockUpdate = -1;
+  });
   resetPopulation(initialOptions);
   resetButton.disabled = false;
   pauseButton.disabled = false;
+  stepButton.disabled = false;
 
   function frame(now: number) {
     if (stopped) return;
@@ -224,7 +266,9 @@ async function main() {
       );
 
       const encoder = device.createCommandEncoder();
-      vehicles.encodeFrame(encoder, frameDt);
+      if (pendingStep) { vehicles.encodeStep(encoder); pendingStep = false; }
+      else vehicles.encodeFrame(encoder, frameDt);
+      status.dataset.steps = String(Math.round(vehicles.simulationTime * 60));
       signals.update(vehicles.simulationTime);
       const clockStep = Math.floor(vehicles.simulationTime * 10);
       if (clockStep !== lastClockUpdate) {
@@ -258,6 +302,19 @@ async function main() {
 
       pass.end();
       device.queue.submit([encoder.finish()]);
+      // Average rendered frame intervals over half a second, independently of
+      // simulation time so the counter keeps updating while traffic is paused.
+      if (fpsWindowStart === undefined) {
+        fpsWindowStart = now;
+      } else {
+        fpsFrameCount++;
+        const elapsed = now - fpsWindowStart;
+        if (elapsed >= 500) {
+          fps.textContent = `FPS: ${Math.round(fpsFrameCount * 1000 / elapsed)}`;
+          fpsWindowStart = now;
+          fpsFrameCount = 0;
+        }
+      }
       animationFrame = requestAnimationFrame(frame);
     } catch (error) {
       fail(error);

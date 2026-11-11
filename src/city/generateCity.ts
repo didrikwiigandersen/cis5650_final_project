@@ -4,10 +4,11 @@ import { generateBuildings } from "./generateBuildings";
 
 export function generateCity(config: CityConfig): CityData {
   const cityConfig = { ...config };
+  const roadGraph = generateRoadGraph(cityConfig);
 
   return {
     config: cityConfig,
-    roadGraph: generateRoadGraph(cityConfig),
-    buildings: generateBuildings(cityConfig),
+    roadGraph,
+    buildings: generateBuildings(cityConfig, roadGraph),
   };
 }

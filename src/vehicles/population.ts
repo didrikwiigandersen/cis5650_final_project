@@ -163,16 +163,15 @@ export function createVehiclePopulation(
     for (const typeId of bin) {
       const profile = VEHICLE_PROFILES[typeId];
       const s = rear + profile.length / 2;
-      const connectorIndex =
-        segment.connectorOffset + (nextUint(random) % segment.connectorCount);
-      const connectorId = roadData.transitionConnectorIds[connectorIndex]!;
-      const connector = roadData.connectors[connectorId]!;
+      const connectorIndex = segment.connectorCount ? segment.connectorOffset + (nextUint(random) % segment.connectorCount) : -1;
+      const connectorId = connectorIndex >= 0 ? roadData.transitionConnectorIds[connectorIndex] : undefined;
+      const connector = connectorId === undefined ? undefined : roadData.connectors[connectorId];
       const rngState = nextUint(random);
       states.push({
         typeId,
         segmentId: segment.id,
-        nextSegmentId: connector.outgoingSegmentId,
-        connectorId,
+        nextSegmentId: connector?.outgoingSegmentId ?? 0xffffffff,
+        connectorId: connector?.id ?? 0xffffffff,
         phase: 0,
         s,
         speed: 0,

@@ -7,12 +7,7 @@ import {
   vehiclePoseAt,
 } from "./roadAdapter";
 import { createVehiclePopulation } from "./population";
-import {
-  MINIMUM_GAP,
-  VEHICLE_PROFILES,
-  vehicleProfile,
-} from "./profiles";
-import { signalPhaseAt } from "./signals";
+import { vehicleProfile } from "./profiles";
 import type {
   DecodedVehicleState,
   VehicleDebugSnapshot,
@@ -25,12 +20,6 @@ import type {
   VehicleSystem,
   VehicleTypeId,
 } from "./types";
-
-export { buildVehicleRoadData } from "./roadAdapter";
-export { createVehiclePopulation } from "./population";
-export { MINIMUM_GAP, VEHICLE_PROFILES } from "./profiles";
-export { signalPhaseAt } from "./signals";
-export type * from "./types";
 
 const FIXED_TIMESTEP = 1 / 60;
 const MAX_SUBSTEPS = 4;
@@ -45,6 +34,8 @@ const RENDER_STATE_BYTES = 32;
 const UNIFORM_BYTES = 16;
 
 interface Pipelines {
+  readonly clear: GPUComputePipeline;
+  readonly index: GPUComputePipeline;
   readonly prepare: GPUComputePipeline;
   readonly arbitrate: GPUComputePipeline;
   readonly move: GPUComputePipeline;
@@ -52,6 +43,8 @@ interface Pipelines {
 }
 
 interface BindGroups {
+  readonly clear: GPUBindGroup;
+  readonly index: readonly (readonly GPUBindGroup[])[];
   readonly prepare: readonly (readonly GPUBindGroup[])[];
   readonly arbitrate: readonly (readonly GPUBindGroup[])[];
   readonly move: readonly (readonly GPUBindGroup[])[];
@@ -59,6 +52,9 @@ interface BindGroups {
 }
 
 interface OwnedBuffers {
+  readonly points: GPUBuffer;
+  readonly spatial: GPUBuffer;
+  readonly spatialHeadCount: number;
   readonly uniform: GPUBuffer;
   readonly roads: GPUBuffer;
   readonly connectors: GPUBuffer;
@@ -175,13 +171,15 @@ async function createPipelines(
     }
   }
 
-  const [prepare, arbitrate, move, render] = await Promise.all([
+  const [clear, index, prepare, arbitrate, move, render] = await Promise.all([
+    pipeline("Clear vehicle spatial index", "clearSpatialIndex"),
+    pipeline("Build vehicle spatial index", "buildSpatialIndex"),
     pipeline("Vehicle prepare-requests pipeline", "prepareRequests"),
     pipeline("Vehicle junction-arbitration pipeline", "arbitrateJunctions"),
     pipeline("Vehicle movement pipeline", "moveVehicles"),
     pipeline("Vehicle render-pose pipeline", "writeRenderPoses"),
   ]);
-  return { prepare, arbitrate, move, render };
+  return { clear, index, prepare, arbitrate, move, render };
 }
 
 function makeBindGroups(
@@ -190,6 +188,7 @@ function makeBindGroups(
   buffers: OwnedBuffers,
   uniformStride: number,
 ): BindGroups {
+  const index: GPUBindGroup[][] = [[], []];
   const prepare: GPUBindGroup[][] = [[], []];
   const arbitrate: GPUBindGroup[][] = [[], []];
   const move: GPUBindGroup[][] = [[], []];
@@ -209,6 +208,10 @@ function makeBindGroups(
 
   for (let ping = 0; ping < 2; ping++) {
     for (let slot = 0; slot < MAX_SUBSTEPS; slot++) {
+      index[ping]!.push(device.createBindGroup({
+        layout: pipelines.index.getBindGroupLayout(0),
+        entries: [uniformEntry(slot), bufferEntry(1, buffers.states[ping]!), bufferEntry(2, buffers.roads), bufferEntry(3, buffers.connectors), bufferEntry(10, buffers.spatial)],
+      }));
       prepare[ping]!.push(
         device.createBindGroup({
           label: `Vehicle prepare bind group ${ping}/${slot}`,
@@ -219,6 +222,7 @@ function makeBindGroups(
             bufferEntry(2, buffers.roads),
             bufferEntry(3, buffers.connectors),
             bufferEntry(5, buffers.proposals),
+            bufferEntry(10, buffers.spatial),
           ],
         }),
       );
@@ -233,6 +237,7 @@ function makeBindGroups(
             bufferEntry(3, buffers.connectors),
             bufferEntry(5, buffers.proposals),
             bufferEntry(6, buffers.junctions),
+            bufferEntry(10, buffers.spatial),
           ],
         }),
       );
@@ -265,11 +270,13 @@ function makeBindGroups(
         bufferEntry(2, buffers.roads),
         bufferEntry(3, buffers.connectors),
         bufferEntry(8, buffers.render),
+        bufferEntry(9, buffers.points),
       ],
     }),
   );
 
-  return { prepare, arbitrate, move, render };
+  const clear = device.createBindGroup({ layout: pipelines.clear.getBindGroupLayout(0), entries: [bufferEntry(10, buffers.spatial)] });
+  return { clear, index, prepare, arbitrate, move, render };
 }
 
 function packUniform(
@@ -390,7 +397,8 @@ function normalizeDebugStates(
     );
     const segment = roadData.segments[segmentId];
     const nextSegment = roadData.segments[nextSegmentId];
-    if (!segment || !nextSegment) {
+    const sink = Boolean(segment && segment.connectorCount === 0 && nextSegmentId === INVALID_ID && input.phase === 0);
+    if (!segment || (!nextSegment && !sink)) {
       throw new RangeError(`Vehicle ${id} references a missing road segment.`);
     }
 
@@ -405,11 +413,11 @@ function normalizeDebugStates(
         : uint32(input.connectorId, `Vehicle ${id} connectorId`);
     const connector =
       connectorId === undefined ? undefined : roadData.connectors[connectorId];
-    if (
+    if (!sink && (
       !connector ||
       connector.incomingSegmentId !== segmentId ||
       connector.outgoingSegmentId !== nextSegmentId
-    ) {
+    )) {
       throw new RangeError(
         `Vehicle ${id} has no valid connector from segment ${segmentId} to ` +
           `${nextSegmentId}.`,
@@ -418,7 +426,7 @@ function normalizeDebugStates(
 
     finiteNonnegative(input.s, `Vehicle ${id} s`);
     finiteNonnegative(input.speed, `Vehicle ${id} speed`);
-    const maximumS = input.phase === 0 ? segment.length : connector.arcLength;
+    const maximumS = input.phase === 0 ? segment.length : connector!.arcLength;
     if (input.s > maximumS + 1e-5) {
       throw new RangeError(
         `Vehicle ${id} s=${input.s} exceeds its ${input.phase === 0 ? "road" : "connector"} ` +
@@ -443,7 +451,7 @@ function normalizeDebugStates(
       }
       const routeTouchesOwner =
         input.phase === 1
-          ? connector.junctionId === ownedJunctionId
+          ? connector!.junctionId === ownedJunctionId
           : segment.fromNodeId === ownedJunctionId ||
             segment.toNodeId === ownedJunctionId;
       if (!routeTouchesOwner) {
@@ -458,7 +466,7 @@ function normalizeDebugStates(
       typeId: input.typeId,
       segmentId,
       nextSegmentId,
-      connectorId: connector.id,
+      connectorId: connector?.id ?? INVALID_ID,
       phase: input.phase,
       s: input.s,
       speed: input.speed,
@@ -627,6 +635,16 @@ class GpuVehicleSystem implements VehicleSystem {
       );
 
       if (this.activeCountValue > 0) {
+        const clearPass = encoder.beginComputePass({ label: "Clear vehicle lane bins and requests" });
+        clearPass.setPipeline(this.pipelines.clear);
+        clearPass.setBindGroup(0, this.bindGroups.clear);
+        clearPass.dispatchWorkgroups(Math.ceil(this.buffers.spatialHeadCount / WORKGROUP_SIZE));
+        clearPass.end();
+        const indexPass = encoder.beginComputePass({ label: "Index vehicle lane bins" });
+        indexPass.setPipeline(this.pipelines.index);
+        indexPass.setBindGroup(0, this.bindGroups.index[this.currentState]![slot]!);
+        indexPass.dispatchWorkgroups(vehicleWorkgroups);
+        indexPass.end();
         const preparePass = encoder.beginComputePass({
           label: `Vehicle prepare requests tick ${stepTick}`,
         });
@@ -680,6 +698,14 @@ class GpuVehicleSystem implements VehicleSystem {
       renderPass.dispatchWorkgroups(vehicleWorkgroups);
       renderPass.end();
     }
+  }
+
+  encodeStep(encoder: GPUCommandEncoder): void {
+    const paused = this.paused;
+    this.paused = false;
+    this.accumulator = 0;
+    try { this.encodeFrame(encoder, FIXED_TIMESTEP); }
+    finally { this.paused = paused; this.accumulator = 0; }
   }
 
   debugReset(
@@ -778,6 +804,8 @@ class GpuVehicleSystem implements VehicleSystem {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.buffers.points.destroy();
+    this.buffers.spatial.destroy();
     this.buffers.uniform.destroy();
     this.buffers.roads.destroy();
     this.buffers.connectors.destroy();
@@ -916,7 +944,7 @@ export async function createVehicleSystem(
   const connectorSize = checkedBufferSize(
     device,
     "Vehicle connector buffer",
-    packed.connectors.byteLength,
+    Math.max(208, packed.connectors.byteLength),
     true,
   );
   const transitionSize = checkedBufferSize(
@@ -993,7 +1021,15 @@ export async function createVehicleSystem(
         GPUBufferUsage.COPY_DST |
         GPUBufferUsage.COPY_SRC,
     });
+    const points = createOwnedBuffer(device, owned, { label: "Vehicle polyline geometry", size: checkedBufferSize(device, "Vehicle path points", packed.points.byteLength, true), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const connectorHeadBase = 4 + packed.spatialBinCount;
+    const requestHeadBase = connectorHeadBase + roadData.segments.length;
+    const linkBase = requestHeadBase + junctionCount;
+    const spatial = createOwnedBuffer(device, owned, { label: "Vehicle spatial bins and local junction requests", size: checkedBufferSize(device, "Vehicle spatial index", (linkBase + 3 * capacity) * 4, true), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(spatial, 0, new Uint32Array([linkBase, capacity, connectorHeadBase, requestHeadBase]));
+    writeWholeBuffer(device, points, packed.points);
     const buffers: OwnedBuffers = {
+      points, spatial, spatialHeadCount: linkBase - 4,
       uniform,
       roads,
       connectors,

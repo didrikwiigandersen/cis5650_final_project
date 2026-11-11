@@ -19,7 +19,7 @@
       .fields { display: grid; gap: 8px; }
       label { display: grid; grid-template-columns: 1fr 112px; align-items: center; gap: 8px; }
       .input-unit { display: flex; align-items: center; gap: 5px; }
-      input {
+      input, select {
         min-width: 0; width: 100%; padding: 5px 6px; font: inherit;
         color: #222; background: #fff; border: 1px solid #bbb;
         border-radius: 2px;
@@ -48,18 +48,21 @@
     <aside id="controls" aria-label="Traffic controls">
       <form id="vehicle-controls">
         <div class="fields">
-          <label>Vehicles<input id="vehicle-count" name="count" type="number" min="0" step="1" value="300" required /></label>
+          <label>City<select id="topology"><option value="district">Irregular district</option><option value="grid">Grid</option></select></label>
+          <label>Vehicles<input id="vehicle-count" name="count" type="number" min="0" step="1" value="2000" required /></label>
           <label>Buses<span class="input-unit"><input id="bus-percent" name="buses" type="number" min="0" max="100" step="1" value="10" required /><span aria-hidden="true">%</span></span></label>
           <label>Seed<input id="population-seed" name="seed" type="number" min="0" max="4294967295" step="1" value="12345" required /></label>
         </div>
         <div class="actions">
           <button id="reset" type="submit" disabled>Reset traffic</button>
           <button id="pause" type="button" disabled aria-pressed="false">Pause</button>
+          <button id="step" type="button" disabled>Step</button>
         </div>
       </form>
       <div id="metadata" aria-label="Simulation metadata">
         <p id="population" aria-live="polite">Preparing vehicles…</p>
         <p id="simulation-clock">Simulation: 0.0 s</p>
+        <p id="fps-counter">FPS: —</p>
         <p id="status" role="status">Starting WebGPU…</p>
       </div>
     </aside>

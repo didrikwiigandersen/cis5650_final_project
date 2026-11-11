@@ -64,7 +64,7 @@ test("seeded reset is repeatable, admission is bounded, and zero population is v
 test("accelerates on a free lane and keeps pause and four-substep frames deterministic", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const h = (window as HarnessWindow).vehicleHarness;
-    const vehicle = { segmentId: 0, s: 15, speed: 0, type: 0 };
+    const vehicle = { segmentId: 0, s: 15, speed: 0, type: 0 as const };
     h.load([vehicle]);
     await h.advance(60);
     const moved = await h.snapshot();
@@ -99,8 +99,8 @@ test("brakes behind a red-light queue without bumper overlap", async ({ page }) 
     const guard = 3.5 + Math.hypot(6, 1.25) + 2;
     const stopCenter = 40 - guard - 4.5 / 2;
     h.load([
-      { segmentId: 0, s: stopCenter, speed: 0, type: 0 },
-      { segmentId: 0, s: stopCenter - 8, speed: 6, type: 0 },
+      { segmentId: 0, s: stopCenter, speed: 0, type: 0 as const },
+      { segmentId: 0, s: stopCenter - 8, speed: 6, type: 0 as const },
     ], { simulationTime: 13 });
     let minimumGap = Infinity;
     for (let i = 0; i < 180; i++) {
@@ -124,8 +124,8 @@ test("checks receiving space before granting an intersection", async ({ page }) 
     const stopCenter = incoming.length - guard - 2.25;
     const sufficientRear = guard + 4.5 + 2;
     const states = (difference: number) => [
-      { segmentId: incoming.id, s: stopCenter, speed: 0, type: 0, nextSegmentId: outgoing.id },
-      { segmentId: outgoing.id, s: sufficientRear + 2.25 + difference, speed: 0, type: 0 },
+      { segmentId: incoming.id, s: stopCenter, speed: 0, type: 0 as const, nextSegmentId: outgoing.id },
+      { segmentId: outgoing.id, s: sufficientRear + 2.25 + difference, speed: 0, type: 0 as const },
     ];
     h.load(states(-0.05));
     await h.advance(1);
@@ -229,7 +229,7 @@ test("a turning bus retains exclusive ownership across phase changes and clears 
     const perpendicularExit = h.graph.segments.find((segment) => segment.fromNodeId === 4 && segment.toNodeId === 3)!;
     h.load([
       { segmentId: incoming.id, s: incoming.length - guard - 6, type: 1, nextSegmentId: outgoing.id },
-      { segmentId: perpendicular.id, s: perpendicular.length - guard - 2.25, type: 0, nextSegmentId: perpendicularExit.id },
+      { segmentId: perpendicular.id, s: perpendicular.length - guard - 2.25, type: 0 as const, nextSegmentId: perpendicularExit.id },
       { segmentId: incoming.id, s: incoming.length - guard - 6 - 10.25, type: 0,
         nextSegmentId: h.graph.segments.find((segment) => segment.fromNodeId === 4 && segment.toNodeId === 5)!.id },
     ], { simulationTime: 9.5 });
