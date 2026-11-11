@@ -1,6 +1,9 @@
 import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
+import { buildCityVertices } from "./city/buildCityVertices";
+import { generateRoadGraph } from "./city/generateRoadGraph";
+
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
 
@@ -16,21 +19,18 @@ async function main() {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format });
 
-  const halfSize = 50;
-  const positions = new Float32Array([
-    -halfSize,
-    0,
-    -halfSize,
-    -halfSize,
-    0,
-    halfSize,
-    halfSize,
-    0,
-    -halfSize,
-    halfSize,
-    0,
-    halfSize,
-  ]);
+  const config = {
+    blocksX: 8,
+    blocksZ: 8,
+    blockSpacing: 40,
+    laneWidth: 3.5,
+    buildingDensity: 0.75,
+    seed: 12345,
+  };
+
+  const graph = generateRoadGraph(config);
+  const positions = buildCityVertices(graph, config);
+
   const vertices = device.createBuffer({
     size: positions.byteLength,
     usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -55,7 +55,7 @@ async function main() {
       ],
     },
     fragment: { module, entryPoint: "fs", targets: [{ format }] },
-    primitive: { topology: "triangle-strip" },
+    primitive: { topology: "triangle-list" },
   });
   const cameraBindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
@@ -97,7 +97,7 @@ async function main() {
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, cameraBindGroup);
     pass.setVertexBuffer(0, vertices);
-    pass.draw(4);
+    pass.draw(positions.length / 3);
     pass.end();
     device.queue.submit([encoder.finish()]);
     requestAnimationFrame(frame);

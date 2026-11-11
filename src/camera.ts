@@ -2,12 +2,12 @@ import { mat4, vec3 } from "wgpu-matrix";
 
 // Based heavily on Project-4's camera implementation
 export class Camera {
-  private readonly position = vec3.create(0, 12, 40);
+  private readonly position = vec3.create(160, 140, 330);
   private readonly up = vec3.create(0, 1, 0);
   private readonly matrix = new Float32Array(16);
   private readonly keys = new Set<string>();
   private yaw = -Math.PI / 2;
-  private pitch = -0.35;
+  private pitch = -65.0 * (Math.PI / 180);
 
   constructor(canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (event) => this.keys.add(event.code));
