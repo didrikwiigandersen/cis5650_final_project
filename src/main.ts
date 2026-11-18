@@ -8,6 +8,7 @@ import { createBuildingRenderer } from "./graphics/buildingRenderer";
 import { createVehicleRenderer } from "./graphics/vehicleRenderer";
 import { createTrafficSignalRenderer } from "./graphics/trafficSignalRenderer";
 import { createVehicleSystem } from "./vehicles/vehicleSystem";
+import type { IntersectionScheduler } from "./vehicles/reservations";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
@@ -29,7 +30,9 @@ async function main() {
       "WebGPU is unavailable. Open this page in a WebGPU-enabled browser.",
     );
 
-  const device = await adapter.requestDevice();
+  const query = new URLSearchParams(location.search);
+  const profileScheduler = query.get("profile") === "1" && adapter.features.has("timestamp-query");
+  const device = await adapter.requestDevice({ requiredFeatures: profileScheduler ? ["timestamp-query"] : [] });
   startupDevice = device;
   const canvasContext = canvas.getContext("webgpu");
   if (!canvasContext) throw new Error("This browser could not create a WebGPU canvas.");
@@ -37,7 +40,6 @@ async function main() {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format });
 
-  const query = new URLSearchParams(location.search);
   const config: CityConfig = {
     blocksX: 16,
     blocksZ: 16,
@@ -79,7 +81,19 @@ async function main() {
   const topologySelect = document.querySelector<HTMLSelectElement>("#topology")!;
   topologySelect.value = config.topology!;
   const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
-  const vehicles = await createVehicleSystem(device, graph, config.laneWidth, initialOptions);
+  const scheduler: IntersectionScheduler = query.get("scheduler") === "legacy" ? "legacy"
+    : query.get("scheduler") === "per-zone" ? "per-zone" : "bitmask";
+  const schedulerSelect = document.querySelector<HTMLSelectElement>("#scheduler")!;
+  schedulerSelect.value = scheduler;
+  const schedulerInfo = document.querySelector<HTMLParagraphElement>("#scheduler-info")!;
+  schedulerInfo.textContent = scheduler === "legacy" ? "Scheduler: single owner (baseline)"
+    : `Scheduler: ${scheduler} · whole-junction fallback`;
+  const timingInfo = document.querySelector<HTMLParagraphElement>("#scheduler-timing")!;
+  if (query.get("profile") === "1") timingInfo.textContent = profileScheduler
+    ? "Scheduler GPU: measuring…" : "GPU timestamps unavailable";
+  const vehicles = await createVehicleSystem(device, graph, config.laneWidth, initialOptions,
+    { scheduler, profileScheduler });
+  let timingReadPending = false;
 
   const drawVehicles = await createVehicleRenderer(
     device,
@@ -191,7 +205,8 @@ async function main() {
       status.textContent = "Enter a nonnegative whole vehicle count, a bus percentage from 0 to 100, and a seed from 0 to 4294967295.";
       return;
     }
-    if (topologySelect.value !== config.topology) {
+    if (topologySelect.value !== config.topology || schedulerSelect.value !== scheduler) {
+      query.set("scheduler", schedulerSelect.value);
       query.set("topology", topologySelect.value);
       query.set("vehicles", String(count));
       query.set("seed", String(seed));
@@ -313,6 +328,12 @@ async function main() {
           fps.textContent = `FPS: ${Math.round(fpsFrameCount * 1000 / elapsed)}`;
           fpsWindowStart = now;
           fpsFrameCount = 0;
+          if (profileScheduler && !timingReadPending) {
+            timingReadPending = true;
+            void vehicles.readSchedulerTimings().then(times => {
+              if (!stopped && times.length) timingInfo.textContent = `Scheduler GPU: ${(times.reduce((a, b) => a + b, 0) / times.length).toFixed(3)} ms/step`;
+            }).catch(error => { if (!stopped) fail(error); }).finally(() => { timingReadPending = false; });
+          }
         }
       }
       animationFrame = requestAnimationFrame(frame);

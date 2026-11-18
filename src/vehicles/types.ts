@@ -1,3 +1,5 @@
+import type { ConflictZoneGrid, JunctionReservationStats, VehicleReservation } from "./reservations";
+
 export type Vec2 = readonly [x: number, z: number];
 
 export type VehicleTypeId = 0 | 1;
@@ -124,6 +126,8 @@ export interface VehicleDebugStateInput {
   readonly connectorId?: number;
   readonly rngState?: number;
   readonly ownedJunctionId?: number | null;
+  /** Required to disambiguate an exit-side fixture when using movement mask tables. */
+  readonly reservedConnectorId?: number;
 }
 
 /** Exact decoded contents of one active 48-byte GPU vehicle state. */
@@ -149,12 +153,16 @@ export interface VehicleDebugSnapshot {
   readonly simulationTime: number;
   readonly activeCount: number;
   readonly vehicles: readonly DecodedVehicleState[];
-  /** Vehicle ID per node, or null when the junction has no owner. */
+  /** Representative owner per node; use reservations for all simultaneous owners. */
   readonly junctionOwners: readonly (number | null)[];
+  readonly reservations: readonly VehicleReservation[];
+  readonly junctionReservations: readonly JunctionReservationStats[];
   readonly renderPoses: readonly VehicleRenderPose[];
 }
 
 export interface VehicleSystem {
+  /** Empty when using whole-junction fallback; shared with conflict-zone visualization. */
+  readonly conflictGrids: readonly ConflictZoneGrid[];
   /** Stable for the lifetime of the system; records are 32 bytes each. */
   readonly renderBuffer: GPUBuffer;
   readonly activeCount: number;
@@ -168,6 +176,8 @@ export interface VehicleSystem {
 
   /** Call only after submitting any encoder previously passed to encodeFrame. */
   debugReadback(): Promise<VehicleDebugSnapshot>;
+  /** Latest encoded frame's scheduler pass times; [] if profiling is disabled. */
+  readSchedulerTimings(): Promise<number[]>;
   debugReset(
     explicitStates: readonly VehicleDebugStateInput[],
     options?: { readonly simulationTime?: number },

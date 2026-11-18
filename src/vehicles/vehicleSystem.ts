@@ -1,3 +1,6 @@
+import { packMovementMasks, packReservations, RESERVATION_WORDS } from "./reservations";
+import type { VehicleExecutionOptions, VehicleReservation, JunctionReservationStats } from "./reservations";
+import { SchedulerProfiler } from "./schedulerProfiler";
 import computeShader from "./vehicleSimulation.wgsl?raw";
 
 import type { RoadGraph } from "../city/types";
@@ -31,7 +34,7 @@ const VEHICLE_STATE_BYTES = 48;
 const PROPOSAL_BYTES = 32;
 const JUNCTION_BYTES = 16;
 const RENDER_STATE_BYTES = 32;
-const UNIFORM_BYTES = 16;
+const UNIFORM_BYTES = 32;
 
 interface Pipelines {
   readonly clear: GPUComputePipeline;
@@ -52,6 +55,8 @@ interface BindGroups {
 }
 
 interface OwnedBuffers {
+  readonly masks: GPUBuffer;
+  readonly reservations: GPUBuffer;
   readonly points: GPUBuffer;
   readonly spatial: GPUBuffer;
   readonly spatialHeadCount: number;
@@ -144,6 +149,7 @@ function formatCompilationErrors(info: GPUCompilationInfo): string {
 
 async function createPipelines(
   device: GPUDevice,
+  perZone: boolean,
 ): Promise<Pipelines> {
   const module = device.createShaderModule({
     label: "Vehicle simulation compute shader",
@@ -163,7 +169,7 @@ async function createPipelines(
       return await device.createComputePipelineAsync({
         label,
         layout: "auto",
-        compute: { module, entryPoint },
+        compute: { module, entryPoint, ...(entryPoint === "arbitrateJunctions" ? { constants: { PER_ZONE: Number(perZone) } } : {}) },
       });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -210,7 +216,7 @@ function makeBindGroups(
     for (let slot = 0; slot < MAX_SUBSTEPS; slot++) {
       index[ping]!.push(device.createBindGroup({
         layout: pipelines.index.getBindGroupLayout(0),
-        entries: [uniformEntry(slot), bufferEntry(1, buffers.states[ping]!), bufferEntry(2, buffers.roads), bufferEntry(3, buffers.connectors), bufferEntry(10, buffers.spatial)],
+        entries: [uniformEntry(slot), bufferEntry(1, buffers.states[ping]!), bufferEntry(2, buffers.roads), bufferEntry(3, buffers.connectors), bufferEntry(10, buffers.spatial), bufferEntry(12, buffers.reservations)],
       }));
       prepare[ping]!.push(
         device.createBindGroup({
@@ -238,6 +244,8 @@ function makeBindGroups(
             bufferEntry(5, buffers.proposals),
             bufferEntry(6, buffers.junctions),
             bufferEntry(10, buffers.spatial),
+            bufferEntry(11, buffers.masks),
+            bufferEntry(12, buffers.reservations),
           ],
         }),
       );
@@ -254,6 +262,7 @@ function makeBindGroups(
             bufferEntry(5, buffers.proposals),
             bufferEntry(6, buffers.junctions),
             bufferEntry(7, buffers.states[1 - ping]!),
+            bufferEntry(12, buffers.reservations),
           ],
         }),
       );
@@ -275,7 +284,7 @@ function makeBindGroups(
     }),
   );
 
-  const clear = device.createBindGroup({ layout: pipelines.clear.getBindGroupLayout(0), entries: [bufferEntry(10, buffers.spatial)] });
+  const clear = device.createBindGroup({ layout: pipelines.clear.getBindGroupLayout(0), entries: [bufferEntry(10, buffers.spatial), bufferEntry(12, buffers.reservations)] });
   return { clear, index, prepare, arbitrate, move, render };
 }
 
@@ -284,6 +293,7 @@ function packUniform(
   time: number,
   tick: number,
   vehicleCount: number,
+  schedulerMode: number,
 ): ArrayBuffer {
   const data = new ArrayBuffer(UNIFORM_BYTES);
   const view = new DataView(data);
@@ -291,6 +301,7 @@ function packUniform(
   view.setFloat32(4, time, true);
   view.setUint32(8, tick >>> 0, true);
   view.setUint32(12, vehicleCount >>> 0, true);
+  view.setUint32(16, schedulerMode, true);
   return data;
 }
 
@@ -374,6 +385,7 @@ function normalizeDebugStates(
   junctionCount: number,
   capacity: number,
   inputs: readonly VehicleDebugStateInput[],
+  allowConcurrent: boolean,
 ): VehicleInitialState[] {
   if (inputs.length > capacity) {
     throw new RangeError(
@@ -444,7 +456,7 @@ function normalizeDebugStates(
       if (ownedJunctionId >= junctionCount) {
         throw new RangeError(`Vehicle ${id} owns a missing junction.`);
       }
-      if (owners.has(ownedJunctionId)) {
+      if (!allowConcurrent && owners.has(ownedJunctionId)) {
         throw new RangeError(
           `debugReset assigns junction ${ownedJunctionId} to more than one vehicle.`,
         );
@@ -567,12 +579,18 @@ class GpuVehicleSystem implements VehicleSystem {
     private readonly pipelines: Pipelines,
     private readonly bindGroups: BindGroups,
     private readonly buffers: OwnedBuffers,
+    private readonly execution: VehicleExecutionOptions,
+    private readonly profiler?: SchedulerProfiler,
   ) {
     this.renderBuffer = buffers.render;
   }
 
   get activeCount(): number {
     return this.activeCountValue;
+  }
+
+  get conflictGrids() {
+    return this.execution.maskTables?.grids ?? [];
   }
 
   get simulationTime(): number {
@@ -600,6 +618,7 @@ class GpuVehicleSystem implements VehicleSystem {
   encodeFrame(encoder: GPUCommandEncoder, frameDt: number): void {
     this.assertAlive();
     finiteNonnegative(frameDt, "frameDt");
+    this.profiler?.beginFrame();
     if (this.paused) return;
 
     const accumulated = this.accumulator + frameDt;
@@ -631,6 +650,7 @@ class GpuVehicleSystem implements VehicleSystem {
           stepTime,
           stepTick,
           this.activeCountValue,
+          this.execution.scheduler === "legacy" ? 0 : 1,
         ),
       );
 
@@ -638,7 +658,7 @@ class GpuVehicleSystem implements VehicleSystem {
         const clearPass = encoder.beginComputePass({ label: "Clear vehicle lane bins and requests" });
         clearPass.setPipeline(this.pipelines.clear);
         clearPass.setBindGroup(0, this.bindGroups.clear);
-        clearPass.dispatchWorkgroups(Math.ceil(this.buffers.spatialHeadCount / WORKGROUP_SIZE));
+        clearPass.dispatchWorkgroups(Math.ceil(Math.max(this.buffers.spatialHeadCount, this.junctionCount) / WORKGROUP_SIZE));
         clearPass.end();
         const indexPass = encoder.beginComputePass({ label: "Index vehicle lane bins" });
         indexPass.setPipeline(this.pipelines.index);
@@ -658,6 +678,7 @@ class GpuVehicleSystem implements VehicleSystem {
 
         const arbitrationPass = encoder.beginComputePass({
           label: `Vehicle junction arbitration tick ${stepTick}`,
+          timestampWrites: this.profiler?.writes(slot),
         });
         arbitrationPass.setPipeline(this.pipelines.arbitrate);
         arbitrationPass.setBindGroup(
@@ -666,6 +687,7 @@ class GpuVehicleSystem implements VehicleSystem {
         );
         arbitrationPass.dispatchWorkgroups(junctionWorkgroups);
         arbitrationPass.end();
+        this.profiler?.resolve(encoder, slot);
 
         const movementPass = encoder.beginComputePass({
           label: `Vehicle movement tick ${stepTick}`,
@@ -688,7 +710,7 @@ class GpuVehicleSystem implements VehicleSystem {
         this.device,
         this.buffers.uniform,
         MAX_SUBSTEPS * this.uniformStride,
-        packUniform(0, this.simulationTime, this.tick, this.activeCountValue),
+        packUniform(0, this.simulationTime, this.tick, this.activeCountValue, this.execution.scheduler === "legacy" ? 0 : 1),
       );
       const renderPass = encoder.beginComputePass({
         label: `Vehicle render poses tick ${this.tick}`,
@@ -720,8 +742,9 @@ class GpuVehicleSystem implements VehicleSystem {
       this.junctionCount,
       this.capacity,
       explicitStates,
+      this.execution.scheduler !== "legacy",
     );
-    this.installStates(states, simulationTime);
+    this.installStates(states, simulationTime, explicitStates.map(s => s.reservedConnectorId));
   }
 
   async debugReadback(): Promise<VehicleDebugSnapshot> {
@@ -732,7 +755,8 @@ class GpuVehicleSystem implements VehicleSystem {
     const renderBytes = activeCount * RENDER_STATE_BYTES;
     const junctionOffset = alignUp(stateBytes, 4);
     const renderOffset = alignUp(junctionOffset + junctionBytes, 4);
-    const stagingBytes = Math.max(4, renderOffset + renderBytes);
+    const reservationOffset = renderOffset + renderBytes;
+    const stagingBytes = reservationOffset + this.buffers.reservations.size;
     const staging = this.device.createBuffer({
       label: "Vehicle debug readback staging",
       size: stagingBytes,
@@ -769,6 +793,7 @@ class GpuVehicleSystem implements VehicleSystem {
         renderBytes,
       );
     }
+    encoder.copyBufferToBuffer(this.buffers.reservations, 0, staging, reservationOffset, this.buffers.reservations.size);
     this.device.queue.submit([encoder.finish()]);
 
     try {
@@ -787,12 +812,30 @@ class GpuVehicleSystem implements VehicleSystem {
         const owner = junctionView.getUint32(node * JUNCTION_BYTES, true);
         junctionOwners.push(owner === INVALID_ID ? null : owner);
       }
+      const reservationData = mapped.slice(reservationOffset);
+      const ru = new Uint32Array(reservationData);
+      const rf = new Float32Array(reservationData);
+      const reservations: VehicleReservation[] = [];
+      const junctionReservations: JunctionReservationStats[] = [];
+      for (let id = 0; id < activeCount; id++) {
+        const base = ru[2] + id * RESERVATION_WORDS;
+        if (ru[base] !== INVALID_ID) reservations.push({ vehicleId: id, junctionId: ru[base],
+          connectorId: ru[base + 1], remainingMask: ru[base + 2], progress: rf[base + 4],
+          grantedTick: ru[base + 5], outgoingSegmentId: ru[base + 6] });
+      }
+      for (let node = 0; node < this.junctionCount; node++) {
+        const base = ru[3] + node * 8;
+        junctionReservations.push({ reservedMask: ru[base], activeReservations: ru[base + 1],
+          requests: ru[base + 2], grants: ru[base + 3], conflictRejections: ru[base + 4], entryRejections: ru[base + 5] });
+      }
       return {
         tick: this.tick,
         simulationTime: this.simulationTime,
         activeCount,
         vehicles: decodeStates(stateData, activeCount),
         junctionOwners,
+        reservations,
+        junctionReservations,
         renderPoses: decodeRenderStates(renderData, activeCount),
       };
     } finally {
@@ -801,9 +844,17 @@ class GpuVehicleSystem implements VehicleSystem {
     }
   }
 
+  readSchedulerTimings(): Promise<number[]> {
+    this.assertAlive();
+    return this.profiler?.readMilliseconds() ?? Promise.resolve([]);
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.profiler?.destroy();
+    this.buffers.masks.destroy();
+    this.buffers.reservations.destroy();
     this.buffers.points.destroy();
     this.buffers.spatial.destroy();
     this.buffers.uniform.destroy();
@@ -820,7 +871,13 @@ class GpuVehicleSystem implements VehicleSystem {
   private installStates(
     states: readonly VehicleInitialState[],
     simulationTime: number,
+    previousConnectorIds: readonly (number | undefined)[] = [],
   ): void {
+    // Validate reservations BEFORE mutating any device buffers.
+    const reservationData = packReservations(this.roadData, this.capacity,
+      this.execution.scheduler === "legacy" ? [] : states, this.execution.maskTables, previousConnectorIds);
+    writeWholeBuffer(this.device, this.buffers.reservations, reservationData);
+    this.profiler?.beginFrame();
     const stateData = packStates(this.capacity, states);
     writeWholeBuffer(this.device, this.buffers.states[0], stateData);
     writeWholeBuffer(this.device, this.buffers.states[1], stateData);
@@ -878,8 +935,20 @@ export async function createVehicleSystem(
   graph: RoadGraph,
   laneWidth: number,
   options: VehicleSpawnOptions,
+  execution: VehicleExecutionOptions = {},
 ): Promise<VehicleSystem> {
+  const scheduler = execution.scheduler ?? "bitmask";
+  if (!["legacy", "bitmask", "per-zone"].includes(scheduler)) throw new RangeError("Unknown intersection scheduler.");
+  if (scheduler === "legacy" && execution.maskTables) throw new RangeError("Legacy scheduling does not consume movement masks.");
+  // Retain an immutable snapshot so later caller edits cannot diverge from uploaded GPU tables.
+  const settings = { ...execution, scheduler, maskTables: execution.maskTables && {
+    safetyMargin: execution.maskTables.safetyMargin,
+    grids: execution.maskTables.grids.map(grid => ({ ...grid })),
+    tables: execution.maskTables.tables.map(table => ({ ...table })),
+    masks: execution.maskTables.masks.slice(),
+  } };
   const roadData = buildVehicleRoadData(graph, laneWidth);
+  const maskData = packMovementMasks(settings.maskTables, roadData);
   const packed = packVehicleRoadData(roadData);
   const capacity = roadData.maximumPopulation;
   const junctionCount = graph.intersections.length;
@@ -892,9 +961,9 @@ export async function createVehicleSystem(
       `Vehicle simulation requires a compute workgroup size of ${WORKGROUP_SIZE}.`,
     );
   }
-  if (device.limits.maxStorageBuffersPerShaderStage < 7) {
+  if (device.limits.maxStorageBuffersPerShaderStage < 8) {
     throw new Error(
-      "Vehicle movement requires seven storage buffers per shader stage.",
+      "Reservation scheduling requires eight storage buffers per shader stage.",
     );
   }
   const maxDispatch = device.limits.maxComputeWorkgroupsPerDimension;
@@ -963,6 +1032,7 @@ export async function createVehicleSystem(
   const owned: GPUBuffer[] = [];
   device.pushErrorScope("validation");
   let scopeOpen = true;
+  let profiler: SchedulerProfiler | undefined;
   try {
     const uniform = createOwnedBuffer(device, owned, {
       label: "Vehicle step uniforms",
@@ -1028,7 +1098,15 @@ export async function createVehicleSystem(
     const spatial = createOwnedBuffer(device, owned, { label: "Vehicle spatial bins and local junction requests", size: checkedBufferSize(device, "Vehicle spatial index", (linkBase + 3 * capacity) * 4, true), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(spatial, 0, new Uint32Array([linkBase, capacity, connectorHeadBase, requestHeadBase]));
     writeWholeBuffer(device, points, packed.points);
+    const masks = createOwnedBuffer(device, owned, { label: "Movement remaining-zone tables",
+      size: checkedBufferSize(device, "Movement masks", maskData.byteLength, true),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const reservations = createOwnedBuffer(device, owned, { label: "Per-vehicle intersection reservations",
+      size: checkedBufferSize(device, "Intersection reservations", (4 + junctionCount + capacity * 8 + junctionCount * 8) * 4, true),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    writeWholeBuffer(device, masks, maskData);
     const buffers: OwnedBuffers = {
+      masks, reservations,
       points, spatial, spatialHeadCount: linkBase - 4,
       uniform,
       roads,
@@ -1048,7 +1126,8 @@ export async function createVehicleSystem(
       packed.transitionConnectorIds,
     );
 
-    const pipelines = await createPipelines(device);
+    const pipelines = await createPipelines(device, scheduler === "per-zone");
+    if (execution.profileScheduler) profiler = new SchedulerProfiler(device);
     const bindGroups = makeBindGroups(
       device,
       pipelines,
@@ -1072,11 +1151,14 @@ export async function createVehicleSystem(
       pipelines,
       bindGroups,
       buffers,
+      settings,
+      profiler,
     );
     system.reset(options);
     return system;
   } catch (error) {
     if (scopeOpen) await device.popErrorScope();
+    profiler?.destroy();
     for (const buffer of owned) buffer.destroy();
     throw error;
   }
