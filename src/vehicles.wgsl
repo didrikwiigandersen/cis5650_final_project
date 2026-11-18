@@ -7,7 +7,7 @@ struct VehicleRenderState {
   dimensions: vec4f,
 }
 
-@group(0) @binding(1)
+@group(0) @binding(4)
 var<storage, read> vehicles: array<VehicleRenderState>;
 
 struct VertexOutput {
@@ -72,8 +72,8 @@ fn vs(
 }
 
 @fragment
-fn fs(input: VertexOutput) -> @location(0) vec4f {
-  let normal = normalize(cross(dpdx(input.worldPosition), dpdy(input.worldPosition)));
-  let light = 0.58 + dot(abs(normal), vec3f(0.12, 0.27, 0.10));
-  return vec4f(input.color * light, 1.0);
+fn fs(input: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  var normal = normalize(cross(dpdy(input.worldPosition), dpdx(input.worldPosition)));
+  if (!front) { normal = -normal; }
+  return vec4f(displayColor(shadeSurface(input.worldPosition, normal, input.color, 0.5)), 1.0);
 }

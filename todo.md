@@ -1,6 +1,14 @@
 **Implemented:**
 
 - Base WebGPU renderer
+- GPU-generated building meshes with six architectural styles, varied heights, setbacks, balconies, and roof equipment
+  - parallel prefix scans pack variable-sized geometry and generate indirect draw counts
+  - procedural facade shaders add windows, floor bands, brick, glazing, and industrial details
+- Compute-rendered atmospheric sky and volumetric clouds
+  - GPU-generated periodic 3D noise, cloud ray marching, and sun-light sampling
+  - reduced-resolution sky rendering with temporal accumulation while the camera is stationary
+- Sun shadow maps with filtered shadow sampling on buildings, roads, ground, and vehicles
+- Reverse-Z floating-point depth for stable rendering across large city distances
 - City with grid or irregular district road layouts
   - curved and diagonal streets, T-junctions, and one-way roads
   - renders roads and buildings, with building clearance around roads and intersections
@@ -11,7 +19,7 @@
   - selectable single-owner, bitmask, and per-zone intersection schedulers
   - per-vehicle reservations with progressive zone release and simultaneous compatible grants when movement masks are supplied
   - deterministic request priority and receiving-lane checks, including same-step exit claims
-  - conservative whole-junction reservations until geometric movement masks are integrated
+  - geometric conflict zones available with `?conflictZones=1`; whole-junction reservations remain the default
   - GPU lane bins and local junction request lists replace global vehicle scans
 - City and scheduler selection, vehicle count, bus percentage, population seed, pause/reset, and single-step controls
 - FPS counter that updates while traffic is running or paused
@@ -64,4 +72,14 @@ With all shared city types in `src/city/types.ts`. Custom networks can also be b
 - The original reserved connector is retained after a vehicle selects its next turn, so exit-side clearance uses the correct movement.
 - Intersections execute in parallel; requests within each intersection are resolved sequentially by one GPU invocation.
 - `debugReadback` includes individual reservations and per-junction request, grant, and rejection counts.
-- Pending: integrate geometrically validated swept-footprint masks and grid bounds from the geometry work. The normal city currently uses the whole-junction fallback.
+- Pending: align receiving-lane space checks with mask clearance distances on diagonal movements and complete dense-queue safety validation.
+
+## GPU Rendering
+
+- The CPU provides the existing road graph, safe building-lot bounds, camera matrices, and lighting uniforms. New building shape/height/style selection, mesh generation, facade detail, sky, and cloud generation run on the GPU.
+- Building generation runs once per city load: classify part counts, scan each 128-lot workgroup, scan group totals, then emit packed mesh vertices. The GPU writes the indirect draw count without CPU readback.
+- Six building forms cover glass towers, terraces, brick L-shaped blocks, warehouses, stepped towers, and residential slabs. Generated parts remain inside the input lot footprints.
+- The sky uses a short single-scattering atmosphere approximation with ambient fill. Clouds ray-march a GPU-generated noise volume and sample toward the sun for self-shadowing.
+- Sky history uses two floating-point textures. Accumulation resets on camera movement or viewport resizing; it does not perform motion reprojection.
+- Building shadows use a cached 2048×2048 sun depth map because the buildings and sun are static. Vehicles receive those shadows but do not cast moving shadows.
+- Generated geometry has a checked worst-case buffer capacity; the prefix scan packs the actual mesh and avoids drawing unused space. Very large cities may exceed the device storage-buffer limit.

@@ -8,12 +8,12 @@ export class Camera {
   private readonly matrix = new Float32Array(16);
   private readonly keys = new Set<string>();
   private yaw = -Math.PI / 2;
-  private pitch = -55.0 * (Math.PI / 180);
+  private pitch = -24.0 * (Math.PI / 180);
   private readonly listeners = new AbortController();
 
   constructor(canvas: HTMLCanvasElement, width = 320, depth = 320) {
     const extent = Math.max(width, depth);
-    this.position = vec3.create(width / 2, extent * 0.95, depth / 2 + extent * 0.67);
+    this.position = vec3.create(width / 2, extent * 0.4, depth / 2 + extent * 1.0);
     this.moveSpeed = extent * 0.2;
     const options = { signal: this.listeners.signal };
     const isEditing = (target: EventTarget | null) =>
@@ -42,6 +42,10 @@ export class Camera {
     }, options);
   }
 
+  get eyePosition() {
+    return this.position;
+  }
+
   destroy() {
     this.listeners.abort();
     this.keys.clear();
@@ -64,7 +68,8 @@ export class Camera {
 
     const target = vec3.add(this.position, forward);
     const view = mat4.lookAt(this.position, target, this.up);
-    const projection = mat4.perspective(Math.PI / 3, aspect, 1, 10000);
+    // Reverse-Z keeps road surfaces and building detail stable across large city distances.
+    const projection = mat4.perspectiveReverseZ(Math.PI / 3, aspect, 1, 100000);
     mat4.mul(projection, view, this.matrix);
     return this.matrix;
   }

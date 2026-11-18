@@ -4,6 +4,8 @@ import shader from "./plane.wgsl?raw";
 
 import { generateCity } from "./city/generateCity";
 import { buildCityVertices } from "./city/buildCityVertices";
+import { createEnvironment, environmentShader } from "./graphics/environment";
+import { compileShader } from "./graphics/gpuShader";
 import { createBuildingRenderer } from "./graphics/buildingRenderer";
 import { createVehicleRenderer } from "./graphics/vehicleRenderer";
 import { createTrafficSignalRenderer } from "./graphics/trafficSignalRenderer";
@@ -72,12 +74,16 @@ async function main() {
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
 
-  // Setup for building rendering
-  const drawBuildings = await createBuildingRenderer(
+  const environment = await createEnvironment(device, format, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
+  const buildingsRenderer = await createBuildingRenderer(
     device,
     format,
     cameraBuffer,
     buildings,
+    environment,
+    config.blocksX * config.blockSpacing,
+    config.blocksZ * config.blockSpacing,
+    config.seed,
   );
 
   const initialOptions = { count: Number(query.get("vehicles") ?? 2000), seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
@@ -133,10 +139,11 @@ async function main() {
     format,
     cameraBuffer,
     vehicles.renderBuffer,
+    environment,
   );
   const signals = await createTrafficSignalRenderer(device, format, cameraBuffer, graph, config.laneWidth);
 
-  const module = device.createShaderModule({ code: shader });
+  const module = await compileShader(device, "Lit city ground", environmentShader + shader);
   const pipeline = await device.createRenderPipelineAsync({
     layout: "auto",
     vertex: {
@@ -152,14 +159,14 @@ async function main() {
     fragment: { module, entryPoint: "fs", targets: [{ format }] },
     primitive: { topology: "triangle-list" },
     depthStencil: {
-      format: "depth24plus",
+      format: "depth32float",
       depthWriteEnabled: true,
-      depthCompare: "less",
+      depthCompare: "greater",
     },
   });
   const cameraBindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: cameraBuffer } }],
+    entries: environment.surfaceEntries(cameraBuffer),
   });
   const camera = new Camera(canvas, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
 
@@ -173,6 +180,8 @@ async function main() {
   let pendingStep = false;
   let fpsWindowStart: number | undefined;
   let fpsFrameCount = 0;
+  let framesInFlight = 0;
+  let shadowsInitialized = false;
 
   function resetFps() {
     fpsWindowStart = undefined;
@@ -190,6 +199,8 @@ async function main() {
     resetFps();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     camera.destroy();
+    buildingsRenderer.destroy();
+    environment.destroy();
     vehicles.destroy();
     signals.destroy();
     depthTexture?.destroy();
@@ -287,6 +298,10 @@ async function main() {
 
   function frame(now: number) {
     if (stopped) return;
+    if (framesInFlight >= 2) {
+      animationFrame = requestAnimationFrame(frame);
+      return;
+    }
     try {
       const scale = Math.min(
         devicePixelRatio,
@@ -306,7 +321,7 @@ async function main() {
         depthTexture?.destroy();
         depthTexture = device.createTexture({
           size: [width, height],
-          format: "depth24plus",
+          format: "depth32float",
           usage: GPUTextureUsage.RENDER_ATTACHMENT,
         });
       }
@@ -314,11 +329,9 @@ async function main() {
       const frameDt = Math.max(0, (now - lastTime) / 1000);
       const dt = Math.min(frameDt, 0.05);
       lastTime = now;
-      device.queue.writeBuffer(
-        cameraBuffer,
-        0,
-        camera.viewProjection(width / height, dt),
-      );
+      const viewProjection = camera.viewProjection(width / height, dt);
+      device.queue.writeBuffer(cameraBuffer, 0, viewProjection);
+      environment.update(viewProjection, camera.eyePosition, now / 1000, width, height);
 
       const encoder = device.createCommandEncoder();
       if (pendingStep) { vehicles.encodeStep(encoder); pendingStep = false; }
@@ -329,6 +342,15 @@ async function main() {
       if (clockStep !== lastClockUpdate) {
         clock.textContent = `${paused ? "Paused" : "Simulation"}: ${vehicles.simulationTime.toFixed(1)} s`;
         lastClockUpdate = clockStep;
+      }
+      environment.encode(encoder);
+      if (!shadowsInitialized) {
+        const shadowPass = encoder.beginRenderPass({ label: "Sun shadows", colorAttachments: [],
+          depthStencilAttachment: { view: environment.shadowView, depthClearValue: 1,
+            depthLoadOp: "clear", depthStoreOp: "store" } });
+        buildingsRenderer.drawShadow(shadowPass);
+        shadowPass.end();
+        shadowsInitialized = true;
       }
       const pass = encoder.beginRenderPass({
         colorAttachments: [
@@ -341,22 +363,25 @@ async function main() {
         ],
         depthStencilAttachment: {
           view: depthTexture.createView(),
-          depthClearValue: 1,
+          depthClearValue: 0,
           depthLoadOp: "clear",
           depthStoreOp: "store",
         },
       });
+      environment.draw(pass);
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, cameraBindGroup);
       pass.setVertexBuffer(0, vertices);
       pass.draw(positions.length / 3);
 
-      drawBuildings(pass);
+      buildingsRenderer.draw(pass);
       drawVehicles(pass, vehicles.activeCount);
       signals.draw(pass);
 
       pass.end();
       device.queue.submit([encoder.finish()]);
+      framesInFlight++;
+      void device.queue.onSubmittedWorkDone().then(() => { framesInFlight--; }).catch(error => { if (!stopped) fail(error); });
 
 
       if (paused && zoneGrid && zoneOutput && !zoneReadPending && lastZoneTime !== vehicles.simulationTime) {
