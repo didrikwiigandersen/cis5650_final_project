@@ -57,7 +57,7 @@ function closeEnough(a: number, b: number): boolean {
   return Math.abs(a - b) <= GEOMETRY_EPSILON * Math.max(1, Math.abs(a), Math.abs(b));
 }
 
-function cubicPoint(controlPoints: readonly [Vec2, Vec2, Vec2, Vec2], t: number): Vec2 {
+export function cubicPoint(controlPoints: readonly [Vec2, Vec2, Vec2, Vec2], t: number): Vec2 {
   const oneMinusT = 1 - t;
   const b0 = oneMinusT * oneMinusT * oneMinusT;
   const b1 = 3 * oneMinusT * oneMinusT * t;
@@ -75,7 +75,7 @@ function cubicPoint(controlPoints: readonly [Vec2, Vec2, Vec2, Vec2], t: number)
   ];
 }
 
-function cubicDerivative(
+export function cubicDerivative(
   controlPoints: readonly [Vec2, Vec2, Vec2, Vec2],
   t: number,
 ): Vec2 {
@@ -298,7 +298,7 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
   };
 }
 
-function connectorParameterAtDistance(connector: VehicleConnector, distance: number): number {
+export function connectorParameterAtDistance(connector: VehicleConnector, distance: number): number {
   const clamped = Math.min(Math.max(distance, 0), connector.arcLength);
   if (clamped <= 0) return 0;
   if (clamped >= connector.arcLength) return 1;

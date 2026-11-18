@@ -10,6 +10,9 @@ import { createTrafficSignalRenderer } from "./graphics/trafficSignalRenderer";
 import { createVehicleSystem } from "./vehicles/vehicleSystem";
 import type { IntersectionScheduler } from "./vehicles/reservations";
 
+import { buildMovementMaskData } from "./vehicles/movementMasks";
+import { buildVehicleRoadData } from "./vehicles/roadAdapter";
+
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
 const controls = document.querySelector<HTMLFormElement>("#vehicle-controls")!;
@@ -40,14 +43,17 @@ async function main() {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format });
 
+  const layoutVariation = query.get("layoutVariation");
+
   const config: CityConfig = {
-    blocksX: 16,
-    blocksZ: 16,
+    blocksX: Number(query.get("blocks") ?? 64),
+    blocksZ: Number(query.get("blocks") ?? 64),
     blockSpacing: 65,
     topology: query.get("topology") === "grid" ? "grid" : "district",
+    layoutVariation: layoutVariation === null ? undefined : Number(layoutVariation),
     laneWidth: 3.5,
     buildingDensity: 0.75,
-    seed: 12345,
+    seed: Number(query.get("seed") ?? 12345),
   };
 
   const city = generateCity(config);
@@ -86,14 +92,41 @@ async function main() {
   const schedulerSelect = document.querySelector<HTMLSelectElement>("#scheduler")!;
   schedulerSelect.value = scheduler;
   const schedulerInfo = document.querySelector<HTMLParagraphElement>("#scheduler-info")!;
-  schedulerInfo.textContent = scheduler === "legacy" ? "Scheduler: single owner (baseline)"
-    : `Scheduler: ${scheduler} · whole-junction fallback`;
+
+  const useConflictZones = scheduler !== "legacy" && query.get("conflictZones") === "1";
+
+  const maskTables = useConflictZones ? buildMovementMaskData(graph, buildVehicleRoadData(graph, config.laneWidth)) : undefined;
+
+  // triple === always fries me
+  schedulerInfo.textContent = scheduler === "legacy" ? "Scheduler: single owner (baseline)" 
+                                        : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
+
+
   const timingInfo = document.querySelector<HTMLParagraphElement>("#scheduler-timing")!;
-  if (query.get("profile") === "1") timingInfo.textContent = profileScheduler
-    ? "Scheduler GPU: measuring…" : "GPU timestamps unavailable";
-  const vehicles = await createVehicleSystem(device, graph, config.laneWidth, initialOptions,
-    { scheduler, profileScheduler });
+  if (query.get("profile") === "1") {
+    timingInfo.textContent = profileScheduler
+      ? "Scheduler GPU: measuring…"
+      : "GPU timestamps unavailable";
+  }
+
+  const vehicles = await createVehicleSystem(
+    device, graph, config.laneWidth, initialOptions,
+    { scheduler, profileScheduler, maskTables },
+  );
   let timingReadPending = false;
+
+
+  // view in app
+  const zoneParam = query.get("showZones");
+  const zoneGrid = zoneParam === null ? undefined : vehicles.conflictGrids[Number(zoneParam)];
+
+  const zoneOutput = zoneGrid ? document.createElement("pre") : undefined;
+  if (zoneOutput) {
+    schedulerInfo.after(zoneOutput);
+  }
+
+  let zoneReadPending = false;
+  let lastZoneTime: number | undefined;
 
   const drawVehicles = await createVehicleRenderer(
     device,
@@ -180,6 +213,7 @@ async function main() {
   void device.lost.then((info) => fail(`GPU device lost: ${info.message || info.reason}`));
 
   function resetPopulation(options: typeof initialOptions) {
+    lastZoneTime = undefined
     const result = vehicles.reset(options);
     pendingStep = false;
     vehicles.setPaused(paused);
@@ -205,8 +239,14 @@ async function main() {
       status.textContent = "Enter a nonnegative whole vehicle count, a bus percentage from 0 to 100, and a seed from 0 to 4294967295.";
       return;
     }
-    if (topologySelect.value !== config.topology || schedulerSelect.value !== scheduler) {
+      
+    const topologyChanged = topologySelect.value !== config.topology;
+    if (topologyChanged || schedulerSelect.value !== scheduler || seed !== config.seed) {
+      if (topologyChanged) {
+        query.delete("layoutVariation");
+      }
       query.set("scheduler", schedulerSelect.value);
+
       query.set("topology", topologySelect.value);
       query.set("vehicles", String(count));
       query.set("seed", String(seed));
@@ -317,6 +357,30 @@ async function main() {
 
       pass.end();
       device.queue.submit([encoder.finish()]);
+
+
+      if (paused && zoneGrid && zoneOutput && !zoneReadPending && lastZoneTime !== vehicles.simulationTime) {
+        const junctionId = zoneGrid.junctionId;
+        const output = zoneOutput;
+        lastZoneTime = vehicles.simulationTime;
+        zoneReadPending = true;
+
+        // Build UI representatinon for junction 4 which is the center junction in
+        // 2x2 block city
+        void vehicles.debugReadback().then(snapshot => {
+            if (stopped) return;
+            const mask = snapshot.junctionReservations[junctionId].reservedMask;
+            const rows = Array.from({ length: 4 }, (_, row) =>
+              Array.from({ length: 4 }, (_, column) =>
+                (mask & (1 << (row * 4 + column))) !== 0 ? "■" : "·",
+              ).join(" "),
+            );
+            output.textContent = [`Junction ${junctionId} · ■ reserved`, ...rows].join("\n");
+          })
+          .catch(error => { if (!stopped) fail(error); })
+          .finally(() => { zoneReadPending = false; });
+      }
+
       // Average rendered frame intervals over half a second, independently of
       // simulation time so the counter keeps updating while traffic is paused.
       if (fpsWindowStart === undefined) {

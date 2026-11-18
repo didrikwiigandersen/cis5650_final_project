@@ -71,7 +71,10 @@ function occupiedLength(types: readonly VehicleTypeId[]): number {
   return length;
 }
 
-function typeCapacity(roadData: VehicleRoadData, typeId: VehicleTypeId): number {
+function typeCapacity(
+  roadData: VehicleRoadData,
+  typeId: VehicleTypeId,
+): number {
   const length = VEHICLE_PROFILES[typeId].length;
   let capacity = 0;
   for (const segment of roadData.segments) {
@@ -115,7 +118,8 @@ export function createVehiclePopulation(
       const segmentId = segmentOrder[orderIndex]!;
       const bin = bins[segmentId]!;
       const proposed = [...bin, typeId];
-      const usable = roadData.segments[segmentId]!.length - 2 * roadData.guardDistance;
+      const usable =
+        roadData.segments[segmentId]!.length - 2 * roadData.guardDistance;
       const occupied = occupiedLength(proposed);
       if (occupied > usable + FIT_EPSILON) continue;
       if (
@@ -136,18 +140,34 @@ export function createVehiclePopulation(
   }
 
   let admittedBuses = 0;
+  let admittedCars = 0;
+  const logEvery = 1000;
+
+  function logPlacement(): void {
+    const placed = admittedBuses + admittedCars;
+
+    if (placed % logEvery === 0) {
+      console.log(`Placed ${placed}/${options.count} vehicles`);
+    }
+  }
+
   const busAttempts = Math.min(requestedBuses, typeCapacity(roadData, 1));
   for (let index = 0; index < busAttempts; index++) {
     if (!addOne(1)) break;
     admittedBuses++;
+    logPlacement();
   }
 
-  let admittedCars = 0;
   const carAttempts = Math.min(requestedCars, roadData.maximumPopulation);
   for (let index = 0; index < carAttempts; index++) {
     if (!addOne(0)) break;
     admittedCars++;
+    logPlacement();
   }
+
+  console.log(
+    `Placement complete: ${admittedBuses + admittedCars}/${options.count} vehicles`,
+  );
 
   const states: VehicleInitialState[] = [];
   for (const segment of roadData.segments) {
@@ -163,9 +183,17 @@ export function createVehiclePopulation(
     for (const typeId of bin) {
       const profile = VEHICLE_PROFILES[typeId];
       const s = rear + profile.length / 2;
-      const connectorIndex = segment.connectorCount ? segment.connectorOffset + (nextUint(random) % segment.connectorCount) : -1;
-      const connectorId = connectorIndex >= 0 ? roadData.transitionConnectorIds[connectorIndex] : undefined;
-      const connector = connectorId === undefined ? undefined : roadData.connectors[connectorId];
+      const connectorIndex = segment.connectorCount
+        ? segment.connectorOffset + (nextUint(random) % segment.connectorCount)
+        : -1;
+      const connectorId =
+        connectorIndex >= 0
+          ? roadData.transitionConnectorIds[connectorIndex]
+          : undefined;
+      const connector =
+        connectorId === undefined
+          ? undefined
+          : roadData.connectors[connectorId];
       const rngState = nextUint(random);
       states.push({
         typeId,
