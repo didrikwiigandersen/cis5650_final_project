@@ -41,9 +41,9 @@ export async function createTrafficSignalRenderer(
     fragment: { module, entryPoint: "fs", targets: [{ format }] },
     primitive: { topology: "triangle-list" },
     depthStencil: {
-      format: "depth24plus",
+      format: "depth32float",
       depthWriteEnabled: true,
-      depthCompare: "less",
+      depthCompare: "greater",
     },
   });
   const bindGroup = device.createBindGroup({

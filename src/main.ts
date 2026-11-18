@@ -13,6 +13,9 @@ import type { IntersectionScheduler } from "./vehicles/reservations";
 import { buildMovementMaskData } from "./vehicles/movementMasks";
 import { buildVehicleRoadData } from "./vehicles/roadAdapter";
 
+import { activityCenters } from "./city/generateRoadGraph";
+import { random } from "./utils/random";
+
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
 const controls = document.querySelector<HTMLFormElement>("#vehicle-controls")!;
@@ -71,6 +74,26 @@ async function main() {
     size: 16 * Float32Array.BYTES_PER_ELEMENT,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
+
+  // Setup for ground colors
+  const [downtown] = activityCenters(
+    config.blocksX,
+    config.blocksZ,
+    random(config.seed),
+  );
+  const spacing = config.blockSpacing;
+  const groundDensity = new Float32Array([
+    downtown.x * spacing,
+    downtown.z * spacing,
+    downtown.coreRadius * spacing,
+    downtown.falloff * spacing,
+  ]);
+
+  const groundDensityBuffer = device.createBuffer({
+    size: groundDensity.byteLength,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(groundDensityBuffer, 0, groundDensity);
 
   // Setup for building rendering
   const drawBuildings = await createBuildingRenderer(
@@ -152,14 +175,16 @@ async function main() {
     fragment: { module, entryPoint: "fs", targets: [{ format }] },
     primitive: { topology: "triangle-list" },
     depthStencil: {
-      format: "depth24plus",
+      format: "depth32float",
       depthWriteEnabled: true,
-      depthCompare: "less",
+      depthCompare: "greater",
     },
   });
   const cameraBindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: cameraBuffer } }],
+    entries: [{ binding: 0, resource: { buffer: cameraBuffer } },
+            { binding: 1, resource: { buffer: groundDensityBuffer } },
+    ],
   });
   const camera = new Camera(canvas, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
 
@@ -306,7 +331,7 @@ async function main() {
         depthTexture?.destroy();
         depthTexture = device.createTexture({
           size: [width, height],
-          format: "depth24plus",
+          format: "depth32float",
           usage: GPUTextureUsage.RENDER_ATTACHMENT,
         });
       }
@@ -341,7 +366,7 @@ async function main() {
         ],
         depthStencilAttachment: {
           view: depthTexture.createView(),
-          depthClearValue: 1,
+          depthClearValue: 0,
           depthLoadOp: "clear",
           depthStoreOp: "store",
         },

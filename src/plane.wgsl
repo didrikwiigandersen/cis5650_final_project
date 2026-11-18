@@ -1,4 +1,5 @@
 @group(0) @binding(0) var<uniform> viewProjection: mat4x4f;
+@group(0) @binding(1) var<uniform> groundDensity: vec4f;
 
 struct VertexOutput {
   @builtin(position) clipPosition: vec4f,
@@ -26,7 +27,19 @@ fn fs(input: VertexOutput) -> @location(0) vec4f {
     return vec4f(0.19, 0.21, 0.23, 1.0);
   }
 
+  //let tile = vec2i(floor(input.groundPosition / 5.0));
+  //let shade = f32((tile.x + tile.y) & 1) * 0.06;
+  //return vec4f(vec3f(0.34, 0.48, 0.30) + vec3f(shade), 1.0);
+
+  let distanceFromCore = max(0.0, distance(input.groundPosition, groundDensity.xy) - groundDensity.z);
+  let density = max(0.0, 1.0 - distanceFromCore / groundDensity.w);
+
+  let outskirts = vec3f(0.34, 0.48, 0.30);
+  let downtown = vec3f(0.20, 0.34, 0.18);
+  let grass = mix(outskirts, downtown, density);
+
   let tile = vec2i(floor(input.groundPosition / 5.0));
-  let shade = f32((tile.x + tile.y) & 1) * 0.06;
-  return vec4f(vec3f(0.34, 0.48, 0.30) + vec3f(shade), 1.0);
+  let checker = f32((tile.x + tile.y) & 1) * 0.035;
+
+  return vec4f(grass + vec3f(checker), 1.0);
 }

@@ -64,7 +64,7 @@ export class Camera {
 
     const target = vec3.add(this.position, forward);
     const view = mat4.lookAt(this.position, target, this.up);
-    const projection = mat4.perspective(Math.PI / 3, aspect, 1, 10000);
+    const projection = mat4.perspectiveReverseZ(Math.PI / 3, aspect, 1, 10000);
     mat4.mul(projection, view, this.matrix);
     return this.matrix;
   }
