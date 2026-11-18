@@ -1,6 +1,7 @@
 import type { BuildingInstance, CityConfig, RoadGraph, Vec2 } from "./types";
 import { pointSegmentDistance } from "./geometry";
 import { random } from "../utils/random";
+import { activityCenters } from "./generateRoadGraph";
 
 /**
  *  For every city block:
@@ -31,12 +32,28 @@ export function generateBuildings(config: CityConfig, graph?: RoadGraph): Buildi
 
   const rng = random(config.seed);
 
+  const [downtown] = activityCenters(
+    config.blocksX,
+    config.blocksZ,
+    random(config.seed),
+  );
+
   for (let blockZ = 0; blockZ < config.blocksZ; blockZ++) {
     for (let blockX = 0; blockX < config.blocksX; blockX++) {
       const occupied = rng() < config.buildingDensity; // Probability of having a building
       const width = lotSize * (0.45 + rng() * 0.25);
       const depth = lotSize * (0.45 + rng() * 0.25);
-      const height = 8 + rng() * 52;
+      // const height = 8 + rng() * 52;
+
+      // Taller the closer to downtown / activity center
+      const distance = Math.hypot(
+        blockX + 0.5 - downtown.x,
+        blockZ + 0.5 - downtown.z,
+      );
+      const distanceFromCore = Math.max(0, distance - downtown.coreRadius);
+      const downtownWeight = Math.max(0, 1 - distanceFromCore / downtown.falloff);
+      const height = 16 + (12 + 102 * downtownWeight) * rng() ** 2;
+
       const styleId = Math.floor(rng() * 4); // presets
 
       // Skip "unoccupied" buildings

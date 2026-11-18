@@ -17,7 +17,7 @@ interface ActivityCenter {
   strength: number;
 }
 
-function activityCenters(
+export function activityCenters(
   blocksX: number,
   blocksZ: number,
   rng: () => number,
