@@ -5,7 +5,7 @@ struct SignalInstance {
 }
 struct SignalUniforms {
   clock: vec4f,
-  state: vec4u,
+  state: array<vec4u, SIGNAL_LOOKUP_VECTORS>,
 }
 @group(0) @binding(1) var<storage, read> signals: array<SignalInstance>;
 @group(0) @binding(2) var<uniform> signalUniforms: SignalUniforms;
@@ -42,7 +42,12 @@ fn vs(@builtin(vertex_index) vertexIndex: u32,
     let lamp = part - 2u;
     size = vec3f(0.38, 0.25, 0.35);
     center = vec3f(0.0, 3.27 - f32(lamp) * 0.36, 0.0);
-    let activeLamp = signalLamp(signal.packedApproach >> 1u, signal.packedApproach & 1u, signalUniforms.clock.x, signalUniforms.state);
+    let junctionId = signal.packedApproach >> 1u;
+    var encodedPhase = 0u;
+    if (junctionId / 4u < SIGNAL_LOOKUP_VECTORS) {
+      encodedPhase = signalUniforms.state[junctionId / 4u][junctionId % 4u];
+    }
+    let activeLamp = signalLamp(signal.packedApproach & 1u, signalUniforms.clock.x, encodedPhase);
     let lampColor = array<vec3f, 3>(vec3f(1.0, 0.08, 0.035),
       vec3f(1.0, 0.68, 0.04), vec3f(0.08, 1.0, 0.34));
     color = lampColor[lamp] * select(0.075, 1.0, activeLamp == lamp);

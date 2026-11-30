@@ -1,8 +1,8 @@
-import { MAX_FORECAST_JUNCTIONS } from "./model";
+import signalLamps from "./signalLamps.wgsl?raw";
 import { resolveSignalPhase, SignalAction } from "./phase";
 import type { PhaseState, PhaseTiming } from "./phase";
 
-export const SIGNAL_STATE_BYTES = 16;
+const LOOKUP_VECTOR_BYTES = 16;
 export const CORRIDOR_SIGNAL_TIMING: PhaseTiming = {
   minGreenSeconds: 6,
   nominalGreenSeconds: 10,
@@ -26,8 +26,9 @@ export class SignalControl {
   private readonly junctionIds: readonly number[];
 
   constructor(junctionIds: readonly number[], junctionCount: number) {
-    if (junctionIds.length > MAX_FORECAST_JUNCTIONS || new Set(junctionIds).size !== junctionIds.length || junctionIds.some(id => !Number.isInteger(id) || id < 0 || id >= junctionCount)) {
-      throw new RangeError("Signal control requires up to three distinct junction IDs from the road graph.");
+    if (new Set(junctionIds).size !== junctionIds.length
+        || junctionIds.some(id => !Number.isInteger(id) || id < 0 || id >= junctionCount)) {
+      throw new RangeError("Signal control requires distinct junction IDs from the road graph.");
     }
     this.junctionIds = [...junctionIds];
     this.reset();
@@ -66,16 +67,20 @@ export class SignalControl {
   }
 }
 
-/** Three node IDs plus one word with a three-bit phase/stage value per node. */
+/** End the uniform lookup at the last controlled node and pad it to vec4 alignment. */
+export function signalLookupSize(junctionIds: readonly number[]): number {
+  const words = junctionIds.reduce((last, id) => Math.max(last, id), 0) + 1;
+  return Math.ceil(words / 4) * LOOKUP_VECTOR_BYTES;
+}
+
+export function signalShaderSource(shader: string, lookupBytes: number): string {
+  return `const SIGNAL_LOOKUP_VECTORS = ${lookupBytes / LOOKUP_VECTOR_BYTES}u;\n` + signalLamps + shader;
+}
+
+/** A zero word leaves that junction on its fixed-time cycle. */
 export function packSignalState(view: DataView, offset: number, states: readonly ControlledSignalState[]): void {
-  let phaseBits = 0;
-  for (let slot = 0; slot < MAX_FORECAST_JUNCTIONS; slot++) {
-    const state = states[slot];
-    view.setUint32(offset + slot * 4, state ? state.junctionId + 1 : 0, true);
-    if (state) {
-      const stage = state.stage === "green" ? 0 : state.stage === "amber" ? 1 : 2;
-      phaseBits |= (state.phase + 2 * stage) << (3 * slot);
-    }
+  for (const { junctionId, phase, stage } of states) {
+    const stageIndex = stage === "green" ? 0 : stage === "amber" ? 1 : 2;
+    view.setUint32(offset + junctionId * 4, 1 + phase + 2 * stageIndex, true);
   }
-  view.setUint32(offset + 12, phaseBits, true);
 }

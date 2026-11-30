@@ -165,6 +165,7 @@ export interface VehicleDebugSnapshot {
 
 export interface VehicleSystem {
   readonly signalStates: readonly ControlledSignalState[];
+  readonly signalLookupBytes: number;
   /** Apply a hold or switch request at the next tick. Minimum green still governs transitions. */
   requestSignalAction(junctionId: number, action: SignalAction): void;
   /** Empty when using whole-junction fallback; shared with conflict-zone visualization. */
@@ -173,6 +174,7 @@ export interface VehicleSystem {
   readonly renderBuffer: GPUBuffer;
   readonly activeCount: number;
   readonly simulationTime: number;
+  readonly forecastLatencyMs: number | undefined;
 
   reset(options: VehicleSpawnOptions): VehicleResetResult;
   setPaused(paused: boolean): void;
@@ -182,9 +184,11 @@ export interface VehicleSystem {
   /** Call after submitting the encoder that advanced traffic. Starts winner readback once. */
   finishForecastDecision(): Promise<LiveForecastDecision | undefined> | undefined;
   /** Inspect the most recent GPU count snapshot after submitting its encoder. */
-  debugReadForecastCounts(): Promise<Uint32Array>;
+  debugReadForecastCounts(scope?: "neighborhoods" | "city"): Promise<Uint32Array>;
   destroy(): void;
 
+  /** Copy the active fixed-step snapshot for batched diagnostics. */
+  copyVehicleStates(encoder: GPUCommandEncoder, target: GPUBuffer, offset: number): void;
   /** Call only after submitting any encoder previously passed to encodeFrame. */
   debugReadback(): Promise<VehicleDebugSnapshot>;
   /** Latest encoded frame's scheduler pass times; [] if profiling is disabled. */

@@ -1,5 +1,5 @@
 import { buildRoadGraph } from "../city/buildRoadGraph";
-import type { Vec2 } from "../city/types";
+import type { RoadGraph, Vec2 } from "../city/types";
 import { CAR_TYPE_ID, MINIMUM_GAP, vehicleProfile } from "../vehicles/profiles";
 import type { VehicleRoadData } from "../vehicles/types";
 import type { ForecastCell, ForecastMovement, ForecastTopology } from "./model";
@@ -25,17 +25,51 @@ export function buildSignalCorridor(spacing: number, laneWidth: number) {
   });
 }
 
-export function buildCorridorForecastTopology(
+export function cityForecastJunctionIds(
+  graph: RoadGraph, blocksX: number, blocksZ: number, rowOffset = 0,
+): [number, number, number] {
+  const centerX = Math.floor(blocksX / 2);
+  const row = Math.floor(blocksZ / 2) + rowOffset;
+  function nodeAt(x: number) {
+    const node = graph.intersections.find(node => !node.boundary && node.gridX === x && node.gridZ === row);
+    if (!node) throw new RangeError("Neighborhood forecasting needs three adjacent interior grid junctions.");
+    return node.id;
+  }
+  return [nodeAt(centerX - 1), nodeAt(centerX), nodeAt(centerX + 1)];
+}
+
+export function hotspotRoadId(graph: RoadGraph, ids: readonly [number, number, number]): number {
+  const road = graph.segments.find(road => road.fromNodeId === ids[1] && road.toNodeId === ids[2]);
+  if (!road) throw new RangeError("The hotspot needs an eastbound road between the controlled junctions.");
+  return road.id;
+}
+
+export interface ForecastNeighborhood {
+  readonly topology: ForecastTopology;
+  /** City road ID indexed lookup. Unmodeled roads carry the u32 sentinel. */
+  readonly roadToCell: Uint32Array<ArrayBuffer>;
+  readonly roadIds: readonly number[];
+}
+
+export function buildForecastNeighborhood(
   roads: VehicleRoadData,
   junctionNodeIds: readonly number[],
-): ForecastTopology {
+): ForecastNeighborhood {
+  const selected = new Set(junctionNodeIds);
+  const segments = roads.segments.filter(road => selected.has(road.fromNodeId) || selected.has(road.toNodeId));
+  const roadIds = segments.map(road => road.id);
+  const roadToCell = new Uint32Array(roads.segments.length).fill(0xffffffff);
+  roadIds.forEach((roadId, cell) => { roadToCell[roadId] = cell; });
+
   const cells: ForecastCell[] = [];
   const movements: ForecastMovement[] = [];
   const vehicleSpacing = vehicleProfile(CAR_TYPE_ID).length + MINIMUM_GAP;
   const flowLimit = 1; // vehicles per one-second forecast step
+  const boundedByCity = segments.length < roads.segments.length;
+  // Uncontrolled city signals serve an approach for 10 seconds per 26-second cycle.
+  const boundaryFlowLimit = boundedByCity ? flowLimit * 10 / 26 : flowLimit;
 
-  // Road IDs are dense => The GPU uses the same index for roads and count cells.
-  for (const road of roads.segments) {
+  for (const [cell, road] of segments.entries()) {
     const junctionIndex = junctionNodeIds.indexOf(road.toNodeId);
     const first = road.connectorOffset;
     const connectorIds = roads.transitionConnectorIds.subarray(first, first + road.connectorCount);
@@ -45,25 +79,34 @@ export function buildCorridorForecastTopology(
     const capacity = 1 + Math.floor(road.length / vehicleSpacing) + connectorSpace;
     const usableApproach = road.length - 2 * roads.guardDistance;
     const spillbackThreshold = Math.max(1, Math.floor((usableApproach + MINIMUM_GAP) / vehicleSpacing));
-    const isConnectingBlock = junctionIndex >= 0 && junctionNodeIds.includes(road.fromNodeId);
+    const receivingRoad = selected.has(road.fromNodeId);
     cells.push({
       capacity, sendLimit: flowLimit, receiveLimit: flowLimit,
       sendFactor: Math.min(1, road.speedLimit / road.length), receiveFactor: 1,
-      queueThreshold: 0, spillbackThreshold, spillbackWeight: isConnectingBlock ? 3 : 0,
+      queueThreshold: 0, spillbackThreshold,
+      spillbackWeight: receivingRoad && (boundedByCity || junctionIndex >= 0) ? 3 : 0,
     });
 
     if (junctionIndex < 0) {
-      // A departure from the modeled corridor is a sink in the forecast.
-      movements.push({ fromCell: road.id, toCell: null, junctionIndex: null, greenPhaseMask: 0,
-        turnFraction: 1, flowLimit });
+      // The receiving road buffers traffic before it can leave the neighborhood.
+      movements.push({ fromCell: cell, toCell: null, junctionIndex: null, greenPhaseMask: 0,
+        turnFraction: 1, flowLimit: boundaryFlowLimit });
       continue;
     }
 
     const phase = Math.abs(road.direction[0]) >= Math.abs(road.direction[1]) ? 0 : 1;
     for (const connectorId of connectorIds) {
-      movements.push({ fromCell: road.id, toCell: roads.connectors[connectorId].outgoingSegmentId,
-        junctionIndex, greenPhaseMask: 1 << phase, turnFraction: 1 / connectorIds.length, flowLimit });
+      const downstream = roads.connectors[connectorId].outgoingSegmentId;
+      movements.push({ fromCell: cell, toCell: roadToCell[downstream], junctionIndex,
+        greenPhaseMask: 1 << phase, turnFraction: 1 / connectorIds.length, flowLimit });
     }
   }
-  return { cells, movements, junctionNodeIds };
+  return { topology: { cells, movements, junctionNodeIds }, roadToCell, roadIds };
+}
+
+export function buildCorridorForecastTopology(
+  roads: VehicleRoadData,
+  junctionNodeIds: readonly number[],
+): ForecastTopology {
+  return buildForecastNeighborhood(roads, junctionNodeIds).topology;
 }

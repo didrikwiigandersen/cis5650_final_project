@@ -42,16 +42,23 @@ struct CandidateScore {
   index: u32,
 }
 
+struct NeighborhoodRegion {
+  cellOffset: u32,
+  candidateOffset: u32,
+  candidateCount: u32,
+}
+
 const INVALID_INDEX = 0xffffffffu;
 
-@group(0) @binding(0) var<storage, read> topology: Topology;
+@group(0) @binding(0) var<storage, read> topologies: array<Topology>;
 @group(0) @binding(1) var<storage, read> snapshotCounts: array<u32>;
 @group(0) @binding(2) var<storage, read> plans: array<u32>;
 @group(0) @binding(3) var<storage, read_write> scores: array<f32>;
 @group(0) @binding(4) var<storage, read> previousStates: array<ForecastState>;
 @group(0) @binding(5) var<storage, read_write> nextStates: array<ForecastState>;
 @group(0) @binding(6) var<uniform> baselineStepIndex: u32;
-@group(0) @binding(7) var<storage, read_write> winner: array<u32, MAX_JUNCTIONS + 1u>;
+@group(0) @binding(7) var<storage, read_write> winner: array<u32>;
+@group(0) @binding(8) var<storage, read> neighborhoods: array<NeighborhoodRegion>;
 
 var<workgroup> counts: array<f32, MAX_CELLS>;
 var<workgroup> costs: array<f32, MAX_CELLS>;
@@ -59,35 +66,35 @@ var<workgroup> requests: array<f32, MAX_MOVEMENTS>;
 var<workgroup> receivingScales: array<f32, MAX_CELLS>;
 var<workgroup> best: array<CandidateScore, MAX_CANDIDATES>;
 
-fn requestFlow(movement: Movement, greenMask: u32) -> f32 {
+fn requestFlow(neighborhood: u32, movement: Movement, greenMask: u32) -> f32 {
   if (movement.allowedSignalBits != INVALID_INDEX && (greenMask & movement.allowedSignalBits) == 0u) {
     return 0.0;
   }
-  let source = topology.cells[movement.fromCell];
+  let source = topologies[neighborhood].cells[movement.fromCell];
   let sending = min(source.sendLimit, max(0.0, counts[movement.fromCell]) * source.sendFactor);
   return min(movement.flowLimit, sending * movement.turnFraction);
 }
 
-fn realizedFlow(index: u32) -> f32 {
-  let destination = topology.movements[index].toCell;
+fn realizedFlow(neighborhood: u32, index: u32) -> f32 {
+  let destination = topologies[neighborhood].movements[index].toCell;
   if (destination == INVALID_INDEX) {
     return requests[index];
   }
   return requests[index] * receivingScales[destination];
 }
 
-fn advanceForecast(lane: u32, greenMask: u32) {
-  for (var index = lane; index < topology.movementCount; index += MAX_CELLS) {
-    requests[index] = requestFlow(topology.movements[index], greenMask);
+fn advanceForecast(neighborhood: u32, lane: u32, greenMask: u32) {
+  for (var index = lane; index < topologies[neighborhood].movementCount; index += MAX_CELLS) {
+    requests[index] = requestFlow(neighborhood, topologies[neighborhood].movements[index], greenMask);
   }
   workgroupBarrier();
 
-  if (lane < topology.cellCount) {
-    let cell = topology.cells[lane];
+  if (lane < topologies[neighborhood].cellCount) {
+    let cell = topologies[neighborhood].cells[lane];
     let receiving = min(cell.receiveLimit, max(0.0, cell.capacity - counts[lane]) * cell.receiveFactor);
     var incoming = 0.0;
     for (var index = cell.incomingStart; index < cell.incomingEnd; index++) {
-      incoming += requests[topology.incoming[index]];
+      incoming += requests[topologies[neighborhood].incoming[index]];
     }
     receivingScales[lane] = 1.0;
     if (incoming > receiving) {
@@ -96,15 +103,15 @@ fn advanceForecast(lane: u32, greenMask: u32) {
   }
   workgroupBarrier();
 
-  if (lane < topology.cellCount) {
-    let cell = topology.cells[lane];
+  if (lane < topologies[neighborhood].cellCount) {
+    let cell = topologies[neighborhood].cells[lane];
     var incoming = 0.0;
     var outgoing = 0.0;
     for (var index = cell.incomingStart; index < cell.incomingEnd; index++) {
-      incoming += realizedFlow(topology.incoming[index]);
+      incoming += realizedFlow(neighborhood, topologies[neighborhood].incoming[index]);
     }
     for (var index = cell.outgoingStart; index < cell.outgoingEnd; index++) {
-      outgoing += realizedFlow(topology.outgoing[index]);
+      outgoing += realizedFlow(neighborhood, topologies[neighborhood].outgoing[index]);
     }
     let nextCount = counts[lane] + (incoming - outgoing);
     let queue = max(0.0, nextCount - cell.queueThreshold);
@@ -131,9 +138,9 @@ fn writeScore(lane: u32, candidate: u32) {
 @compute @workgroup_size(MAX_CELLS)
 fn forecastBaseline(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
   let candidate = group.x;
-  let stateIndex = candidate * topology.cellCount + lane;
+  let stateIndex = candidate * topologies[0].cellCount + lane;
   costs[lane] = 0.0;
-  if (lane < topology.cellCount) {
+  if (lane < topologies[0].cellCount) {
     if (baselineStepIndex == 0u) {
       counts[lane] = f32(snapshotCounts[lane]);
     } else {
@@ -144,27 +151,37 @@ fn forecastBaseline(@builtin(workgroup_id) group: vec3u, @builtin(local_invocati
   }
   workgroupBarrier();
 
-  advanceForecast(lane, plans[candidate * PLAN_WORDS + 1u + baselineStepIndex]);
+  advanceForecast(0u, lane, plans[candidate * PLAN_WORDS + 1u + baselineStepIndex]);
   if (baselineStepIndex == FORECAST_STEPS - 1u) {
     writeScore(lane, candidate);
-  } else if (lane < topology.cellCount) {
+  } else if (lane < topologies[0].cellCount) {
     nextStates[stateIndex] = ForecastState(counts[lane], costs[lane]);
   }
 }
 
-@compute @workgroup_size(MAX_CELLS)
-fn forecastFused(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
-  let candidate = group.x;
+fn evaluateFused(neighborhood: u32, cellOffset: u32, candidate: u32, lane: u32) {
   costs[lane] = 0.0;
-  if (lane < topology.cellCount) {
-    counts[lane] = f32(snapshotCounts[lane]);
+  if (lane < topologies[neighborhood].cellCount) {
+    counts[lane] = f32(snapshotCounts[cellOffset + lane]);
   }
   workgroupBarrier();
 
   for (var step = 0u; step < FORECAST_STEPS; step++) {
-    advanceForecast(lane, plans[candidate * PLAN_WORDS + 1u + step]);
+    advanceForecast(neighborhood, lane, plans[candidate * PLAN_WORDS + 1u + step]);
   }
   writeScore(lane, candidate);
+}
+
+@compute @workgroup_size(MAX_CELLS)
+fn forecastFused(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  evaluateFused(0u, 0u, group.x, lane);
+}
+
+@compute @workgroup_size(MAX_CELLS)
+fn forecastBatch(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  let region = neighborhoods[group.y];
+  if (group.x >= region.candidateCount) { return; }
+  evaluateFused(group.y, region.cellOffset, region.candidateOffset + group.x, lane);
 }
 
 fn isBetter(challenger: CandidateScore, incumbent: CandidateScore) -> bool {
@@ -175,11 +192,10 @@ fn isBetter(challenger: CandidateScore, incumbent: CandidateScore) -> bool {
   );
 }
 
-@compute @workgroup_size(MAX_CANDIDATES)
-fn reduceScores(@builtin(local_invocation_index) lane: u32) {
+fn selectWinner(neighborhood: u32, candidateOffset: u32, candidateCount: u32, lane: u32) {
   best[lane] = CandidateScore(0.0, INVALID_INDEX);
-  if (lane < arrayLength(&scores)) {
-    best[lane] = CandidateScore(scores[lane], lane);
+  if (lane < candidateCount) {
+    best[lane] = CandidateScore(scores[candidateOffset + lane], lane);
   }
   workgroupBarrier();
 
@@ -195,10 +211,23 @@ fn reduceScores(@builtin(local_invocation_index) lane: u32) {
 
   if (lane == 0u) {
     let candidate = best[0].index;
-    let actions = plans[candidate * PLAN_WORDS];
-    winner[0] = candidate;
+    let actions = plans[(candidateOffset + candidate) * PLAN_WORDS];
+    let winnerOffset = neighborhood * (1u + MAX_JUNCTIONS);
+    winner[winnerOffset] = candidate;
     for (var junction = 0u; junction < MAX_JUNCTIONS; junction++) {
-      winner[junction + 1u] = select(0u, (actions >> junction) & 1u, junction < topology.junctionCount);
+      winner[winnerOffset + junction + 1u] = select(0u, (actions >> junction) & 1u,
+        junction < topologies[neighborhood].junctionCount);
     }
   }
+}
+
+@compute @workgroup_size(MAX_CANDIDATES)
+fn reduceScores(@builtin(local_invocation_index) lane: u32) {
+  selectWinner(0u, 0u, arrayLength(&scores), lane);
+}
+
+@compute @workgroup_size(MAX_CANDIDATES)
+fn reduceBatchScores(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  let region = neighborhoods[group.x];
+  selectWinner(group.x, region.candidateOffset, region.candidateCount, lane);
 }

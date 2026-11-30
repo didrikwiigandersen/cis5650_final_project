@@ -1,102 +1,158 @@
-import { createForecastEngine, FORECAST_WINNER_BYTES } from "./gpu";
-import type { ForecastEngine } from "./gpu";
-import type { ForecastTopology } from "./model";
-import { compileForecastPlans, MAX_FORECAST_CANDIDATES, PLAN_WORDS, SignalAction } from "./phase";
-import type { PhaseState } from "./phase";
+import { createForecastBatchEngine, FORECAST_WINNER_BYTES } from "./gpu";
+import type { ForecastBatchEngine } from "./gpu";
+import type { ForecastNeighborhood } from "./corridor";
+import { compileForecastPlans, generateCandidateDelays, PLAN_WORDS, SignalAction } from "./phase";
 import { CORRIDOR_SIGNAL_TIMING } from "./signalControl";
+import type { ControlledSignalState } from "./signalControl";
+
+const WORD_BYTES = Uint32Array.BYTES_PER_ELEMENT;
+const GATHER_WORKGROUP_SIZE = 64;
+
+interface NeighborhoodWinner {
+  readonly junctionIds: readonly number[];
+  readonly candidateIndex: number;
+  readonly actions: readonly SignalAction[];
+}
 
 export interface LiveForecastDecision {
   readonly tick: number;
-  readonly candidateIndex: number;
-  /** Actions in the topology's junctionNodeIds order. */
-  readonly actions: readonly SignalAction[];
+  readonly winners: readonly NeighborhoodWinner[];
 }
 
 interface PendingDecision {
   readonly tick: number;
-  readonly generation: number; // reset counter for when forecast was encoded. Discard if counter change sbefore readback finishes
-  readonly candidateCount: number; // How many plans GPU evals
+  readonly startedAt: number;
+  readonly generation: number;
   reading: boolean;
+}
+
+export interface ForecastCountPipelines {
+  readonly count: GPUComputePipeline;
+  readonly gather: GPUComputePipeline;
 }
 
 export class LiveForecast {
   private pending?: PendingDecision;
   private generation = 0;
+  latencyMs: number | undefined;
+  private readonly cityCounts: GPUBuffer;
   private readonly counts: GPUBuffer;
+  private readonly roadByCell: GPUBuffer;
   private readonly plans: GPUBuffer;
+  private readonly planWords: Uint32Array<ArrayBuffer>;
   private readonly staging: GPUBuffer;
   private readonly countBindings: readonly GPUBindGroup[];
-  private readonly timings: ReadonlyArray<typeof CORRIDOR_SIGNAL_TIMING>;
+  private readonly gatherBindings: GPUBindGroup;
+  private readonly junctionGroups: readonly (readonly number[])[];
 
   static async create(
     device: GPUDevice,
-    topology: ForecastTopology,
-    countPipeline: GPUComputePipeline,
+    neighborhoods: readonly ForecastNeighborhood[],
+    cityRoadCount: number,
+    pipelines: ForecastCountPipelines,
     states: readonly GPUBuffer[],
   ): Promise<LiveForecast> {
-    const engine = await createForecastEngine(device, topology);
-    return new LiveForecast(device, engine, topology, countPipeline, states);
+    const engine = await createForecastBatchEngine(device, neighborhoods.map(({ topology }) => ({
+      topology, candidateCount: generateCandidateDelays(topology.junctionNodeIds.length).length,
+    })));
+    return new LiveForecast(device, engine, neighborhoods, cityRoadCount, pipelines, states);
   }
 
   private constructor(
     private readonly device: GPUDevice,
-    private readonly engine: ForecastEngine,
-    topology: ForecastTopology,
-    private readonly countPipeline: GPUComputePipeline,
+    private readonly engine: ForecastBatchEngine,
+    neighborhoods: readonly ForecastNeighborhood[],
+    cityRoadCount: number,
+    private readonly pipelines: ForecastCountPipelines,
     states: readonly GPUBuffer[],
   ) {
-    this.timings = topology.junctionNodeIds.map(() => CORRIDOR_SIGNAL_TIMING);
-    this.counts = device.createBuffer({ label: "Live road-cell counts", size: topology.cells.length * 4,
+    this.junctionGroups = neighborhoods.map(({ topology }) => topology.junctionNodeIds);
+    const cityRoadIds = new Uint32Array(neighborhoods.flatMap(({ roadIds }) => roadIds));
+    this.cityCounts = device.createBuffer({ label: "City traffic counts by road", size: cityRoadCount * WORD_BYTES,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
-    this.plans = device.createBuffer({ label: "Live forecast plans", size: MAX_FORECAST_CANDIDATES * PLAN_WORDS * 4,
+    this.counts = device.createBuffer({ label: "Packed neighborhood counts", size: engine.countsBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.roadByCell = device.createBuffer({ label: "City road IDs by neighborhood cell", size: cityRoadIds.byteLength,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.staging = device.createBuffer({ label: "Live forecast winner readback", size: FORECAST_WINNER_BYTES,
+    device.queue.writeBuffer(this.roadByCell, 0, cityRoadIds);
+    this.plans = device.createBuffer({ label: "Live batched forecast plans", size: engine.plansBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.planWords = new Uint32Array(engine.plansBytes / WORD_BYTES);
+    this.staging = device.createBuffer({ label: "Live forecast batch winner readback", size: engine.winnerBuffer.size,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const cityCountsBinding = { binding: 13, resource: { buffer: this.cityCounts } };
     this.countBindings = states.map(buffer => device.createBindGroup({
-      layout: countPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 1, resource: { buffer } }, { binding: 13, resource: { buffer: this.counts } }],
+      layout: pipelines.count.getBindGroupLayout(0),
+      entries: [{ binding: 1, resource: { buffer } }, cityCountsBinding],
     }));
+    this.gatherBindings = device.createBindGroup({
+      layout: pipelines.gather.getBindGroupLayout(0),
+      entries: [cityCountsBinding, { binding: 14, resource: { buffer: this.roadByCell } },
+        { binding: 15, resource: { buffer: this.counts } }],
+    });
   }
 
   get waiting(): boolean {
     return this.pending !== undefined;
   }
 
-  encode(encoder: GPUCommandEncoder, tick: number, source: number, vehicleWorkgroups: number, signals: readonly PhaseState[]): void {
-    const plans = compileForecastPlans(signals, this.timings);
-    this.device.queue.writeBuffer(this.plans, 0, plans.words);
+  encode(
+    encoder: GPUCommandEncoder,
+    tick: number,
+    source: number,
+    vehicleWorkgroups: number,
+    signals: readonly ControlledSignalState[],
+  ): void {
+    const startedAt = performance.now();
+    const signalsById = new Map(signals.map(signal => [signal.junctionId, signal]));
+    for (const [index, junctionIds] of this.junctionGroups.entries()) {
+      const states = junctionIds.map(id => signalsById.get(id)!);
+      const plans = compileForecastPlans(states, states.map(() => CORRIDOR_SIGNAL_TIMING));
+      this.planWords.set(plans.words, this.engine.regions[index].candidateOffset * PLAN_WORDS);
+    }
+    this.device.queue.writeBuffer(this.plans, 0, this.planWords);
 
-    encoder.clearBuffer(this.counts);
+    encoder.clearBuffer(this.cityCounts);
+    const pass = encoder.beginComputePass({ label: "Count city traffic and gather forecast cells" });
     if (vehicleWorkgroups > 0) {
-      const pass = encoder.beginComputePass({ label: "Count vehicles by forecast cell" });
-      pass.setPipeline(this.countPipeline);
+      pass.setPipeline(this.pipelines.count);
       pass.setBindGroup(0, this.countBindings[source]);
       pass.dispatchWorkgroups(vehicleWorkgroups);
-      pass.end();
     }
+    pass.setPipeline(this.pipelines.gather);
+    pass.setBindGroup(0, this.gatherBindings);
+    pass.dispatchWorkgroups(Math.ceil(this.counts.size / (WORD_BYTES * GATHER_WORKGROUP_SIZE)));
+    pass.end();
 
-    this.engine.encode(encoder, "fused", { counts: this.counts, plans: this.plans, candidateCount: plans.candidateCount });
-    encoder.copyBufferToBuffer(this.engine.winnerBuffer, 0, this.staging, 0, FORECAST_WINNER_BYTES);
-    this.pending = { tick, generation: this.generation, candidateCount: plans.candidateCount, reading: false };
+    this.engine.encode(encoder, { counts: this.counts, plans: this.plans });
+    encoder.copyBufferToBuffer(this.engine.winnerBuffer, 0, this.staging, 0, this.staging.size);
+    this.pending = { tick, startedAt, generation: this.generation, reading: false };
   }
 
   finish(apply: (decision: LiveForecastDecision) => void): Promise<LiveForecastDecision | undefined> | undefined {
     const pending = this.pending;
     if (!pending || pending.reading) return undefined;
     pending.reading = true;
-    return this.readWinner(pending, apply);
+    return this.readWinners(pending, apply);
   }
 
-  private async readWinner(pending: PendingDecision, apply: (decision: LiveForecastDecision) => void) {
+  private async readWinners(pending: PendingDecision, apply: (decision: LiveForecastDecision) => void) {
     try {
       await this.staging.mapAsync(GPUMapMode.READ);
       if (pending.generation !== this.generation) return;
       const words = new Uint32Array(this.staging.getMappedRange());
-      const actions = Array.from(words.subarray(1, 1 + this.timings.length));
-      if (words[0] >= pending.candidateCount || actions.some(action => action !== SignalAction.Hold && action !== SignalAction.RequestSwitch)) {
-        throw new Error("The GPU returned an invalid forecast decision.");
-      }
-      const decision: LiveForecastDecision = { tick: pending.tick, candidateIndex: words[0], actions };
+      const winners = this.junctionGroups.map((junctionIds, index): NeighborhoodWinner => {
+        const offset = index * FORECAST_WINNER_BYTES / WORD_BYTES;
+        const candidateIndex = words[offset];
+        const actions = Array.from(words.subarray(offset + 1, offset + 1 + junctionIds.length));
+        const { candidateCount } = this.engine.regions[index];
+        if (candidateIndex >= candidateCount || actions.some(action => action !== SignalAction.Hold && action !== SignalAction.RequestSwitch)) {
+          throw new Error("The GPU returned an invalid forecast decision.");
+        }
+        return { junctionIds, candidateIndex, actions };
+      });
+      const decision: LiveForecastDecision = { tick: pending.tick, winners };
+      this.latencyMs = performance.now() - pending.startedAt;
       apply(decision);
       return decision;
     } catch (error) {
@@ -107,11 +163,12 @@ export class LiveForecast {
     }
   }
 
-  async debugReadCounts(): Promise<Uint32Array> {
-    const staging = this.device.createBuffer({ size: this.counts.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  async debugReadCounts(scope: "neighborhoods" | "city"): Promise<Uint32Array> {
+    const counts = scope === "city" ? this.cityCounts : this.counts;
+    const staging = this.device.createBuffer({ size: counts.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     try {
       const encoder = this.device.createCommandEncoder();
-      encoder.copyBufferToBuffer(this.counts, 0, staging, 0, this.counts.size);
+      encoder.copyBufferToBuffer(counts, 0, staging, 0, counts.size);
       this.device.queue.submit([encoder.finish()]);
       await staging.mapAsync(GPUMapMode.READ);
       return new Uint32Array(staging.getMappedRange()).slice();
@@ -123,6 +180,8 @@ export class LiveForecast {
 
   reset(): void {
     this.generation++;
+    if (!this.pending?.reading) this.pending = undefined;
+    this.latencyMs = undefined;
   }
 
   destroy(): void {
@@ -130,6 +189,8 @@ export class LiveForecast {
     this.staging.destroy();
     this.plans.destroy();
     this.counts.destroy();
+    this.roadByCell.destroy();
+    this.cityCounts.destroy();
     this.engine.destroy();
   }
 }

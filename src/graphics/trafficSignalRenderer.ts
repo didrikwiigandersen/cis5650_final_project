@@ -2,8 +2,7 @@ import { samplePath } from "../city/geometry";
 import { buildVehicleRoadData } from "../vehicles/roadAdapter";
 import type { RoadGraph } from "../city/types";
 import shader from "./trafficSignals.wgsl?raw";
-import signalLamps from "../trafficForecast/signalLamps.wgsl?raw";
-import { packSignalState, SIGNAL_STATE_BYTES } from "../trafficForecast/signalControl";
+import { packSignalState, signalShaderSource } from "../trafficForecast/signalControl";
 import type { ControlledSignalState } from "../trafficForecast/signalControl";
 
 const CLOCK_BYTES = 16;
@@ -15,6 +14,7 @@ export async function createTrafficSignalRenderer(
   cameraBuffer: GPUBuffer,
   graph: RoadGraph,
   laneWidth: number,
+  signalLookupBytes: number,
 ) {
   const packed = new Float32Array(graph.segments.length * 4);
   const packedIds = new Uint32Array(packed.buffer);
@@ -38,10 +38,10 @@ export async function createTrafficSignalRenderer(
   if (packed.byteLength) device.queue.writeBuffer(signalBuffer, 0, packed);
   const timeBuffer = device.createBuffer({
     label: "Traffic signal state and simulation clock",
-    size: CLOCK_BYTES + SIGNAL_STATE_BYTES,
+    size: CLOCK_BYTES + signalLookupBytes,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
-  const module = device.createShaderModule({ label: "Traffic signal shader", code: signalLamps + shader });
+  const module = device.createShaderModule({ label: "Traffic signal shader", code: signalShaderSource(shader, signalLookupBytes) });
   const pipeline = await device.createRenderPipelineAsync({
     label: "Traffic signals",
     layout: "auto",
@@ -62,11 +62,13 @@ export async function createTrafficSignalRenderer(
       { binding: 2, resource: { buffer: timeBuffer } },
     ],
   });
-  const uniform = new ArrayBuffer(CLOCK_BYTES + SIGNAL_STATE_BYTES);
+  const uniform = new ArrayBuffer(CLOCK_BYTES + signalLookupBytes);
+  const lookup = new Uint32Array(uniform, CLOCK_BYTES);
   const view = new DataView(uniform);
   return {
     update(simulationTime: number, states: readonly ControlledSignalState[] = []) {
       view.setFloat32(0, simulationTime, true);
+      lookup.fill(0);
       packSignalState(view, CLOCK_BYTES, states);
       device.queue.writeBuffer(timeBuffer, 0, uniform);
     },

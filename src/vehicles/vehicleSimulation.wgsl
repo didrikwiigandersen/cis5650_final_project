@@ -23,7 +23,7 @@ struct SimParams {
   padding0: u32,
   padding1: u32,
   padding2: u32,
-  signalState: vec4u,
+  signalState: array<vec4u, SIGNAL_LOOKUP_VECTORS>,
 }
 
 // 48 bytes. route = segment, next segment, connector, phase.
@@ -318,7 +318,11 @@ fn routeBumperGap(subject: VehicleState, other: VehicleState) -> f32 {
 }
 
 fn approachIsGreen(junctionId: u32, orientation: u32) -> bool {
-  return signalLamp(junctionId, orientation, params.time, params.signalState) == 2u;
+  var encodedPhase = 0u;
+  if (junctionId / 4u < SIGNAL_LOOKUP_VECTORS) {
+    encodedPhase = params.signalState[junctionId / 4u][junctionId % 4u];
+  }
+  return signalLamp(orientation, params.time, encodedPhase) == 2u;
 }
 
 @compute @workgroup_size(64)
@@ -856,14 +860,22 @@ fn writeRenderPoses(@builtin(global_invocation_id) globalId: vec3u) {
   );
 }
 
-@group(0) @binding(13) var<storage, read_write> forecastCounts: array<atomic<u32>>;
+@group(0) @binding(13) var<storage, read_write> cityTrafficCounts: array<atomic<u32>>;
+@group(0) @binding(14) var<storage, read> cityRoadByForecastCell: array<u32>;
+@group(0) @binding(15) var<storage, read_write> forecastCounts: array<u32>;
 
 @compute @workgroup_size(64)
-fn countForecastCells(@builtin(global_invocation_id) id: vec3u) {
+fn countCityTraffic(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= arrayLength(&sourceVehicles)) { return; }
   let vehicle = sourceVehicles[id.x];
-  // route.x is the incoming road until finishConnector selects the next road
+  // Route.x is still the incoming road until the vehicle leaves a connector.
   if (vehicle.status.w != 0u) {
-    atomicAdd(&forecastCounts[vehicle.route.x], 1u);
+    atomicAdd(&cityTrafficCounts[vehicle.route.x], 1u);
   }
+}
+
+@compute @workgroup_size(64)
+fn gatherForecastCells(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= arrayLength(&forecastCounts)) { return; }
+  forecastCounts[id.x] = atomicLoad(&cityTrafficCounts[cityRoadByForecastCell[id.x]]);
 }
