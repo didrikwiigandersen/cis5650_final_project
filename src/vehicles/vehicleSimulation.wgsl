@@ -23,6 +23,7 @@ struct SimParams {
   padding0: u32,
   padding1: u32,
   padding2: u32,
+  signalState: array<vec4u, SIGNAL_LOOKUP_VECTORS>,
 }
 
 // 48 bytes. route = segment, next segment, connector, phase.
@@ -316,12 +317,12 @@ fn routeBumperGap(subject: VehicleState, other: VehicleState) -> f32 {
   return max(0.0, centerDistance - selfHalf - otherHalf);
 }
 
-fn approachIsGreen(orientation: u32, time: f32) -> bool {
-  let cycle = time - floor(time / 26.0) * 26.0;
-  if (orientation == 0u) {
-    return cycle >= 0.0 && cycle < 10.0;
+fn approachIsGreen(junctionId: u32, orientation: u32) -> bool {
+  var encodedPhase = 0u;
+  if (junctionId / 4u < SIGNAL_LOOKUP_VECTORS) {
+    encodedPhase = params.signalState[junctionId / 4u][junctionId % 4u];
   }
-  return cycle >= 13.0 && cycle < 23.0;
+  return signalLamp(orientation, params.time, encodedPhase) == 2u;
 }
 
 @compute @workgroup_size(64)
@@ -497,7 +498,7 @@ fn arbitrateLegacy(junctionId: u32) {
     let proposal = proposals[candidateId];
     let rank = select((candidateId + params.vehicleCount - ((junction.cursor + 1u) % params.vehicleCount)) % params.vehicleCount,
       candidateId, junction.cursor == NONE);
-    if (rank < bestRank && approachIsGreen(proposal.request.w, params.time) && receivingLaneIsClear(candidateId, proposal.request.y)) {
+    if (rank < bestRank && approachIsGreen(junctionId, proposal.request.w) && receivingLaneIsClear(candidateId, proposal.request.y)) {
       best = candidateId;
       bestRank = rank;
     }
@@ -624,7 +625,7 @@ fn arbitrateJunctions(@builtin(global_invocation_id) globalId: vec3u) {
           atomicLoad(&reservations[base + 6u]) == proposal.request.y) { exitAvailable = false; }
       occupant = atomicLoad(&reservations[base + 3u]);
     }
-    if (!exitAvailable || !approachIsGreen(proposal.request.w, params.time) ||
+    if (!exitAvailable || !approachIsGreen(junctionId, proposal.request.w) ||
         !receivingLaneIsClear(best, proposal.request.y)) { entryCount++; continue; }
 
     let base = reservationBase(best);
@@ -857,4 +858,24 @@ fn writeRenderPoses(@builtin(global_invocation_id) globalId: vec3u) {
       f32(typeId),
     ),
   );
+}
+
+@group(0) @binding(13) var<storage, read_write> cityTrafficCounts: array<atomic<u32>>;
+@group(0) @binding(14) var<storage, read> cityRoadByForecastCell: array<u32>;
+@group(0) @binding(15) var<storage, read_write> forecastCounts: array<u32>;
+
+@compute @workgroup_size(64)
+fn countCityTraffic(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= arrayLength(&sourceVehicles)) { return; }
+  let vehicle = sourceVehicles[id.x];
+  // Route.x is still the incoming road until the vehicle leaves a connector.
+  if (vehicle.status.w != 0u) {
+    atomicAdd(&cityTrafficCounts[vehicle.route.x], 1u);
+  }
+}
+
+@compute @workgroup_size(64)
+fn gatherForecastCells(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= arrayLength(&forecastCounts)) { return; }
+  forecastCounts[id.x] = atomicLoad(&cityTrafficCounts[cityRoadByForecastCell[id.x]]);
 }

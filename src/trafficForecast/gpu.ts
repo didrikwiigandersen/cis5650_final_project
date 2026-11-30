@@ -15,6 +15,7 @@ const MOVEMENT_START = CELL_START + MAX_FORECAST_CELLS * CELL_WORDS;
 const INCOMING_START = MOVEMENT_START + MAX_FORECAST_MOVEMENTS * MOVEMENT_WORDS;
 const OUTGOING_START = INCOMING_START + MAX_FORECAST_MOVEMENTS;
 const TOPOLOGY_WORDS = OUTGOING_START + MAX_FORECAST_MOVEMENTS;
+const REGION_WORDS = 3;
 const INVALID_INDEX = 0xffff_ffff;
 
 export const FORECAST_WINNER_BYTES = (1 + MAX_FORECAST_JUNCTIONS) * WORD_BYTES;
@@ -88,13 +89,13 @@ function requireStorageBuffer(buffer: GPUBuffer, bytes: number, label: string): 
   }
 }
 
-/**
- * The topology and ordered cell bindings stay fixed for the engine's lifetime.
- * Callers may populate the input storage buffers in earlier GPU passes.
- */
-export async function createForecastEngine(device: GPUDevice, topology: ForecastTopology): Promise<ForecastEngine> {
-  validateForecastTopology(topology);
-  const cellCount = topology.cells.length;
+function validateCandidateCount(candidateCount: number): void {
+  if (!Number.isInteger(candidateCount) || candidateCount < 1 || candidateCount > MAX_FORECAST_CANDIDATES) {
+    throw new RangeError(`Signal forecast needs 1–${MAX_FORECAST_CANDIDATES} candidates.`);
+  }
+}
+
+function compileForecastShader(device: GPUDevice): Promise<GPUShaderModule> {
   const shaderConstants = [
     `const MAX_CELLS = ${MAX_FORECAST_CELLS}u;`,
     `const MAX_MOVEMENTS = ${MAX_FORECAST_MOVEMENTS}u;`,
@@ -103,7 +104,34 @@ export async function createForecastEngine(device: GPUDevice, topology: Forecast
     `const PLAN_WORDS = ${PLAN_WORDS}u;`,
     `const MAX_JUNCTIONS = ${MAX_FORECAST_JUNCTIONS}u;`,
   ].join("\n");
-  const module = await compileShader(device, "Signal forecast shader", `${shaderConstants}\n${shader}`);
+  return compileShader(device, "Signal forecast shader", `${shaderConstants}\n${shader}`);
+}
+
+function createOwnedBuffer(
+  device: GPUDevice,
+  owned: GPUBuffer[],
+  label: string,
+  size: number,
+  usage: GPUBufferUsageFlags,
+  data?: Uint32Array,
+): GPUBuffer {
+  const buffer = device.createBuffer({ label, size, usage, mappedAtCreation: data !== undefined });
+  owned.push(buffer);
+  if (data) {
+    new Uint32Array(buffer.getMappedRange()).set(data);
+    buffer.unmap();
+  }
+  return buffer;
+}
+
+/**
+ * The topology and ordered cell bindings stay fixed for the engine's lifetime.
+ * Callers may populate the input storage buffers in earlier GPU passes.
+ */
+export async function createForecastEngine(device: GPUDevice, topology: ForecastTopology): Promise<ForecastEngine> {
+  validateForecastTopology(topology);
+  const cellCount = topology.cells.length;
+  const module = await compileForecastShader(device);
 
   const storageLayoutEntry = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({
     binding, visibility: GPUShaderStage.COMPUTE, buffer: { type },
@@ -141,15 +169,8 @@ export async function createForecastEngine(device: GPUDevice, topology: Forecast
   ]);
 
   const owned: GPUBuffer[] = [];
-  function buffer(label: string, size: number, usage: GPUBufferUsageFlags, data?: Uint32Array): GPUBuffer {
-    const result = device.createBuffer({ label, size, usage, mappedAtCreation: data !== undefined });
-    owned.push(result);
-    if (data) {
-      new Uint32Array(result.getMappedRange()).set(data);
-      result.unmap();
-    }
-    return result;
-  }
+  const buffer = (label: string, size: number, usage: GPUBufferUsageFlags, data?: Uint32Array) =>
+    createOwnedBuffer(device, owned, label, size, usage, data);
 
   try {
     const topologyData = packTopology(topology);
@@ -217,9 +238,7 @@ export async function createForecastEngine(device: GPUDevice, topology: Forecast
       encode(encoder, mode, inputs) {
         if (destroyed) throw new Error("Signal forecast engine has been destroyed.");
         const { counts, plans, candidateCount, timestampWrites } = inputs;
-        if (!Number.isInteger(candidateCount) || candidateCount < 1 || candidateCount > MAX_FORECAST_CANDIDATES) {
-          throw new RangeError(`Signal forecast needs 1–${MAX_FORECAST_CANDIDATES} candidates.`);
-        }
+        validateCandidateCount(candidateCount);
         if (!bindings || bindings.counts !== counts || bindings.plans !== plans || bindings.candidateCount !== candidateCount) {
           bindings = createBindings(counts, plans, candidateCount);
         }
@@ -250,6 +269,145 @@ export async function createForecastEngine(device: GPUDevice, topology: Forecast
     };
   } catch (error) {
     for (const resource of owned) resource.destroy();
+    throw error;
+  }
+}
+
+export interface ForecastBatchNeighborhood {
+  readonly topology: ForecastTopology;
+  readonly candidateCount: number;
+}
+
+export interface ForecastBatchRegion {
+  readonly cellOffset: number;
+  readonly cellCount: number;
+  readonly candidateOffset: number;
+  readonly candidateCount: number;
+}
+
+export interface ForecastBatchEngine {
+  /** Regions follow the input neighborhood order. Offsets are in cells and candidates. */
+  readonly regions: readonly ForecastBatchRegion[];
+  readonly countsBytes: number;
+  readonly plansBytes: number;
+  /** One f32 per candidate. Each region starts at candidateOffset. */
+  readonly scoreBuffer: GPUBuffer;
+  /** One FORECAST_WINNER_BYTES record per neighborhood, with a local candidate index. */
+  readonly winnerBuffer: GPUBuffer;
+  /**
+   * Inputs may come from earlier GPU passes. Pack in region order, with plans at candidateOffset * PLAN_WORDS.
+   * Consume or copy the outputs before the next encode.
+   */
+  encode(encoder: GPUCommandEncoder, inputs: Omit<ForecastGpuInputs, "candidateCount">): void;
+  destroy(): void;
+}
+
+export async function createForecastBatchEngine(
+  device: GPUDevice,
+  neighborhoods: readonly ForecastBatchNeighborhood[],
+): Promise<ForecastBatchEngine> {
+  const dispatchLimit = device.limits.maxComputeWorkgroupsPerDimension;
+  if (!neighborhoods.length || neighborhoods.length > dispatchLimit) {
+    throw new RangeError(`Forecast batch requires 1–${dispatchLimit} neighborhoods.`);
+  }
+
+  let totalCells = 0;
+  let totalCandidates = 0;
+  let dispatchCandidates = 0;
+  const regions = neighborhoods.map(({ topology, candidateCount }) => {
+    validateForecastTopology(topology);
+    validateCandidateCount(candidateCount);
+    const cellCount = topology.cells.length;
+    const region = { cellOffset: totalCells, cellCount, candidateOffset: totalCandidates, candidateCount };
+    totalCells += cellCount;
+    totalCandidates += candidateCount;
+    dispatchCandidates = Math.max(dispatchCandidates, candidateCount);
+    return region;
+  });
+  if (dispatchCandidates > dispatchLimit) {
+    throw new RangeError("Forecast candidate count exceeds the available workgroup dimensions.");
+  }
+
+  const countsBytes = totalCells * WORD_BYTES;
+  const plansBytes = totalCandidates * PLAN_WORDS * WORD_BYTES;
+  const scoreBytes = totalCandidates * WORD_BYTES;
+  const winnerBytes = regions.length * FORECAST_WINNER_BYTES;
+  const topologyBytes = regions.length * TOPOLOGY_WORDS * WORD_BYTES;
+  const regionBytes = regions.length * REGION_WORDS * WORD_BYTES;
+  const bindingLimit = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize);
+  if ([countsBytes, plansBytes, scoreBytes, winnerBytes, topologyBytes, regionBytes].some(bytes => bytes > bindingLimit)) {
+    throw new RangeError("A forecast batch buffer exceeds the device storage limit.");
+  }
+
+  const packedTopologies = new Uint32Array(topologyBytes / WORD_BYTES);
+  const packedRegions = new Uint32Array(regionBytes / WORD_BYTES);
+  neighborhoods.forEach(({ topology }, index) => {
+    packedTopologies.set(packTopology(topology), index * TOPOLOGY_WORDS);
+    const { cellOffset, candidateOffset, candidateCount } = regions[index];
+    packedRegions.set([cellOffset, candidateOffset, candidateCount], index * REGION_WORDS);
+  });
+
+  const module = await compileForecastShader(device);
+  const [fused, reduce] = await Promise.all([
+    device.createComputePipelineAsync({
+      label: "Batched signal forecast", layout: "auto", compute: { module, entryPoint: "forecastBatch" },
+    }),
+    device.createComputePipelineAsync({
+      label: "Batched signal winners", layout: "auto", compute: { module, entryPoint: "reduceBatchScores" },
+    }),
+  ]);
+  const owned: GPUBuffer[] = [];
+
+  try {
+    const topologyBuffer = createOwnedBuffer(device, owned, "Batch topologies", topologyBytes, GPUBufferUsage.STORAGE, packedTopologies);
+    const regionBuffer = createOwnedBuffer(device, owned, "Batch regions", regionBytes, GPUBufferUsage.STORAGE, packedRegions);
+    const outputUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC;
+    const scoreBuffer = createOwnedBuffer(device, owned, "Batch candidate scores", scoreBytes, outputUsage);
+    const winnerBuffer = createOwnedBuffer(device, owned, "Batch winners", winnerBytes, outputUsage);
+
+    const common = [bufferEntry(0, topologyBuffer), bufferEntry(3, scoreBuffer), bufferEntry(8, regionBuffer)];
+    function createBindings(counts: GPUBuffer, plans: GPUBuffer) {
+      requireStorageBuffer(counts, countsBytes, "Batch counts");
+      requireStorageBuffer(plans, plansBytes, "Batch plans");
+      if ([counts, plans].some(buffer => buffer === scoreBuffer || buffer === winnerBuffer)) {
+        throw new TypeError("Forecast batch inputs must use buffers distinct from the outputs.");
+      }
+      const planEntry = bufferEntry(2, plans, plansBytes);
+      return {
+        counts, plans,
+        forecast: device.createBindGroup({ layout: fused.getBindGroupLayout(0),
+          entries: [...common, bufferEntry(1, counts, countsBytes), planEntry] }),
+        reduce: device.createBindGroup({ layout: reduce.getBindGroupLayout(0),
+          entries: [...common, planEntry, bufferEntry(7, winnerBuffer)] }),
+      };
+    }
+
+    let bindings: ReturnType<typeof createBindings> | undefined;
+    let destroyed = false;
+    return {
+      regions, countsBytes, plansBytes, scoreBuffer, winnerBuffer,
+      encode(encoder, { counts, plans, timestampWrites }) {
+        if (destroyed) throw new Error("The forecast batch engine has been destroyed.");
+        if (!bindings || bindings.counts !== counts || bindings.plans !== plans) bindings = createBindings(counts, plans);
+
+        const pass = encoder.beginComputePass({ label: "Forecast neighborhoods", timestampWrites });
+        pass.setPipeline(fused);
+        pass.setBindGroup(0, bindings.forecast);
+        pass.dispatchWorkgroups(dispatchCandidates, regions.length);
+        pass.setPipeline(reduce);
+        pass.setBindGroup(0, bindings.reduce);
+        pass.dispatchWorkgroups(regions.length);
+        pass.end();
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        bindings = undefined;
+        for (const buffer of owned) buffer.destroy();
+      },
+    };
+  } catch (error) {
+    for (const buffer of owned) buffer.destroy();
     throw error;
   }
 }

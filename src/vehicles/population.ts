@@ -1,4 +1,4 @@
-import { MINIMUM_GAP, VEHICLE_PROFILES } from "./profiles";
+import { BUS_TYPE_ID, CAR_TYPE_ID, MINIMUM_GAP, VEHICLE_PROFILES } from "./profiles";
 import type {
   VehicleInitialState,
   VehiclePopulation,
@@ -95,8 +95,11 @@ function typeCapacity(
 export function createVehiclePopulation(
   roadData: VehicleRoadData,
   options: VehicleSpawnOptions,
+  preloadQueueRoadId?: number,
 ): VehiclePopulation {
   validateOptions(options);
+  const queueRoad = preloadQueueRoadId === undefined ? undefined : roadData.segments[preloadQueueRoadId];
+  if (preloadQueueRoadId !== undefined && !queueRoad) throw new RangeError("Unknown preload queue road.");
 
   const requestedBuses = Math.round(options.count * options.busFraction);
   const requestedCars = options.count - requestedBuses;
@@ -116,6 +119,7 @@ export function createVehiclePopulation(
     for (let step = 0; step < segmentOrder.length; step++) {
       const orderIndex = (start + step) % segmentOrder.length;
       const segmentId = segmentOrder[orderIndex]!;
+      if (segmentId === queueRoad?.id) continue;
       const bin = bins[segmentId]!;
       const proposed = [...bin, typeId];
       const usable =
@@ -141,6 +145,18 @@ export function createVehiclePopulation(
 
   let admittedBuses = 0;
   let admittedCars = 0;
+  if (queueRoad) {
+    const bin = bins[queueRoad.id];
+    const usable = queueRoad.length - 2 * roadData.guardDistance;
+    const carSlots = Math.max(0, Math.floor((usable + MINIMUM_GAP + FIT_EPSILON)
+      / (VEHICLE_PROFILES[CAR_TYPE_ID].length + MINIMUM_GAP)));
+    admittedCars = Math.min(requestedCars, carSlots);
+    for (let i = 0; i < admittedCars; i++) bin.push(CAR_TYPE_ID);
+    while (admittedBuses < requestedBuses && occupiedLength([...bin, BUS_TYPE_ID]) <= usable + FIT_EPSILON) {
+      bin.push(BUS_TYPE_ID);
+      admittedBuses++;
+    }
+  }
   const logEvery = 1000;
 
   function logPlacement(): void {
@@ -151,14 +167,14 @@ export function createVehiclePopulation(
     }
   }
 
-  const busAttempts = Math.min(requestedBuses, typeCapacity(roadData, 1));
+  const busAttempts = Math.min(requestedBuses, typeCapacity(roadData, 1)) - admittedBuses;
   for (let index = 0; index < busAttempts; index++) {
     if (!addOne(1)) break;
     admittedBuses++;
     logPlacement();
   }
 
-  const carAttempts = Math.min(requestedCars, roadData.maximumPopulation);
+  const carAttempts = Math.min(requestedCars, roadData.maximumPopulation) - admittedCars;
   for (let index = 0; index < carAttempts; index++) {
     if (!addOne(0)) break;
     admittedCars++;
@@ -177,8 +193,9 @@ export function createVehiclePopulation(
 
     const usable = segment.length - 2 * roadData.guardDistance;
     const slack = Math.max(0, usable - occupiedLength(bin));
-    const distributedSlack = slack / (bin.length + 1);
-    let rear = roadData.guardDistance + distributedSlack;
+    const isQueue = segment.id === queueRoad?.id;
+    const distributedSlack = isQueue ? 0 : slack / (bin.length + 1);
+    let rear = roadData.guardDistance + (isQueue ? slack : distributedSlack);
 
     for (const typeId of bin) {
       const profile = VEHICLE_PROFILES[typeId];

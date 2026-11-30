@@ -60,6 +60,12 @@ export interface VehicleExecutionOptions {
   readonly maskTables?: MovementMaskData;
   /** Requires timestamp-query on the supplied device. */
   readonly profileScheduler?: boolean;
+  /** Junctions controlled by script when forecasting is disabled. */
+  readonly controlledJunctionIds?: readonly number[];
+  /** Each disjoint group gets its own winner from the shared GPU forecast batch. */
+  readonly predictiveNeighborhoods?: readonly (readonly number[])[];
+  /** Preload a queue on this road before placing the rest of the seeded population. */
+  readonly preloadQueueRoadId?: number;
 }
 
 export interface VehicleReservation {

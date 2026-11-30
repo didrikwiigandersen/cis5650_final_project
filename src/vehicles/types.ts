@@ -1,3 +1,6 @@
+import type { ControlledSignalState } from "../trafficForecast/signalControl";
+import type { SignalAction } from "../trafficForecast/phase";
+import type { LiveForecastDecision } from "../trafficForecast/live";
 import type { ConflictZoneGrid, JunctionReservationStats, VehicleReservation } from "./reservations";
 
 export type Vec2 = readonly [x: number, z: number];
@@ -161,19 +164,31 @@ export interface VehicleDebugSnapshot {
 }
 
 export interface VehicleSystem {
+  readonly signalStates: readonly ControlledSignalState[];
+  readonly signalLookupBytes: number;
+  /** Apply a hold or switch request at the next tick. Minimum green still governs transitions. */
+  requestSignalAction(junctionId: number, action: SignalAction): void;
   /** Empty when using whole-junction fallback; shared with conflict-zone visualization. */
   readonly conflictGrids: readonly ConflictZoneGrid[];
   /** Stable for the lifetime of the system; records are 32 bytes each. */
   readonly renderBuffer: GPUBuffer;
   readonly activeCount: number;
   readonly simulationTime: number;
+  readonly forecastLatencyMs: number | undefined;
 
   reset(options: VehicleSpawnOptions): VehicleResetResult;
   setPaused(paused: boolean): void;
   encodeFrame(encoder: GPUCommandEncoder, frameDt: number): void;
-  encodeStep(encoder: GPUCommandEncoder): void;
+  /** Returns false if a pending forecast is holding simulation time. */
+  encodeStep(encoder: GPUCommandEncoder): boolean;
+  /** Call after submitting the encoder that advanced traffic. Starts winner readback once. */
+  finishForecastDecision(): Promise<LiveForecastDecision | undefined> | undefined;
+  /** Inspect the most recent GPU count snapshot after submitting its encoder. */
+  debugReadForecastCounts(scope?: "neighborhoods" | "city"): Promise<Uint32Array>;
   destroy(): void;
 
+  /** Copy the active fixed-step snapshot for batched diagnostics. */
+  copyVehicleStates(encoder: GPUCommandEncoder, target: GPUBuffer, offset: number): void;
   /** Call only after submitting any encoder previously passed to encodeFrame. */
   debugReadback(): Promise<VehicleDebugSnapshot>;
   /** Latest encoded frame's scheduler pass times; [] if profiling is disabled. */

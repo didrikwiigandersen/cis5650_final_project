@@ -3,6 +3,10 @@ import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
 import { generateCity } from "./city/generateCity";
+import { generateBuildings } from "./city/generateBuildings";
+import { buildSignalCorridor, cityForecastJunctionIds, CORRIDOR_JUNCTION_IDS, hotspotRoadId } from "./trafficForecast/corridor";
+import { createEvaluationLayout, createEvaluationPopulation, evaluationCityConfig,
+  EVALUATION_BUS_FRACTION, EVALUATION_SCENARIOS } from "./trafficForecast/evaluation";
 import { buildCityVertices } from "./city/buildCityVertices";
 import { createEnvironment, environmentShader } from "./graphics/environment";
 import { compileShader } from "./graphics/gpuShader";
@@ -46,22 +50,52 @@ async function main() {
   context.configure({ device, format });
 
   const layoutVariation = query.get("layoutVariation");
+  const topology = query.get("topology");
+  const evaluation = EVALUATION_SCENARIOS.find(scenario => scenario === query.get("evaluation"));
+  if (query.has("evaluation") && !evaluation) throw new RangeError("Unknown traffic evaluation scenario.");
+  const corridor = !evaluation && topology === "corridor";
+  const hotspot = !evaluation && topology === "grid" && query.get("scenario") === "hotspot";
+  const predictiveSignals = (evaluation || corridor || topology === "grid") && query.get("forecast") === "1";
+  const neighborhoodGrid = !evaluation && topology === "grid" && (hotspot || query.has("forecast"));
 
-  const config: CityConfig = {
-    blocksX: Number(query.get("blocks") ?? 64),
-    blocksZ: Number(query.get("blocks") ?? 64),
+  const blocks = Number(query.get("blocks") ?? (neighborhoodGrid ? 8 : 64));
+  const config: CityConfig = evaluation ? evaluationCityConfig(topology === "district" ? "district" : "grid") : {
+    blocksX: corridor ? 3 : blocks,
+    blocksZ: corridor ? 2 : blocks,
     blockSpacing: 65,
-    topology: query.get("topology") === "grid" ? "grid" : "district",
+    topology: topology === "grid" ? "grid" : "district",
     layoutVariation: layoutVariation === null ? undefined : Number(layoutVariation),
     laneWidth: 3.5,
     buildingDensity: 0.75,
     seed: Number(query.get("seed") ?? 12345),
   };
 
-  const city = generateCity(config);
+  const corridorGraph = corridor ? buildSignalCorridor(config.blockSpacing, config.laneWidth) : undefined;
+  const city = corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) } 
+    : generateCity(config);
   const graph = city.roadGraph;
+  const evaluationLayout = evaluation ? createEvaluationLayout(graph, config) : undefined;
+  const neighborhood = neighborhoodGrid ? cityForecastJunctionIds(graph, blocks, blocks) : undefined;
+  const controlledJunctionIds = corridor ? CORRIDOR_JUNCTION_IDS : undefined;
+  const predictiveNeighborhoods: (readonly number[])[] = [];
+  if (predictiveSignals) {
+    if (evaluationLayout) {
+      const coverage = Number(query.get("neighborhoods") ?? 8);
+      if (![2, 8, 16].includes(coverage) || coverage > evaluationLayout.neighborhoods.length) {
+        throw new RangeError("Choose 2 or 8 neighborhoods, or 16 on the regular grid.");
+      }
+      predictiveNeighborhoods.push(...evaluationLayout.neighborhoods.slice(0, coverage));
+    } else if (corridor) predictiveNeighborhoods.push(CORRIDOR_JUNCTION_IDS);
+    else if (neighborhood) {
+      predictiveNeighborhoods.push(neighborhood);
+      if (query.get("neighborhoods") !== "1") {
+        predictiveNeighborhoods.push(cityForecastJunctionIds(graph, blocks, blocks, -1));
+      }
+    }
+  }
+  const preloadQueueRoadId = hotspot && neighborhood ? hotspotRoadId(graph, neighborhood) : undefined;
   const buildings = city.buildings;
-  const positions = new Float32Array(buildCityVertices(graph, city.config));
+  const positions = new Float32Array(buildCityVertices(graph, config));
 
   const vertices = device.createBuffer({
     size: positions.byteLength,
@@ -86,12 +120,20 @@ async function main() {
     config.seed,
   );
 
-  const initialOptions = { count: Number(query.get("vehicles") ?? 2000), seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
+  const initialOptions = evaluation
+    ? { count: 0, seed: Number(query.get("seed") ?? 42), busFraction: EVALUATION_BUS_FRACTION }
+    : { count: Number(query.get("vehicles") ?? (corridor ? 30 : neighborhoodGrid ? 160 : 2000)),
+      seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
   countInput.value = String(initialOptions.count);
   busInput.value = String(initialOptions.busFraction * 100);
   seedInput.value = String(initialOptions.seed);
+  if (evaluation) {
+    countInput.disabled = true;
+    busInput.disabled = true;
+  }
   const topologySelect = document.querySelector<HTMLSelectElement>("#topology")!;
-  topologySelect.value = config.topology!;
+  topologySelect.value = corridor ? "corridor" : config.topology!;
+  const initialTopology = topologySelect.value;
   const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
   const scheduler: IntersectionScheduler = query.get("scheduler") === "legacy" ? "legacy"
     : query.get("scheduler") === "per-zone" ? "per-zone" : "bitmask";
@@ -108,6 +150,11 @@ async function main() {
                                         : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
 
 
+  if (predictiveSignals) {
+    schedulerInfo.textContent += corridor ? " · Predictive signals" : " · Downtown predictive signals";
+    if (predictiveNeighborhoods.length > 1) schedulerInfo.textContent += ` · ${predictiveNeighborhoods.length} neighborhoods`;
+  }
+  if (hotspot || evaluation === "hotspot") schedulerInfo.textContent += " · Preloaded hotspot";
   const timingInfo = document.querySelector<HTMLParagraphElement>("#scheduler-timing")!;
   if (query.get("profile") === "1") {
     timingInfo.textContent = profileScheduler
@@ -117,7 +164,7 @@ async function main() {
 
   const vehicles = await createVehicleSystem(
     device, graph, config.laneWidth, initialOptions,
-    { scheduler, profileScheduler, maskTables },
+    { scheduler, profileScheduler, maskTables, controlledJunctionIds, predictiveNeighborhoods, preloadQueueRoadId },
   );
   let timingReadPending = false;
 
@@ -141,7 +188,9 @@ async function main() {
     vehicles.renderBuffer,
     environment,
   );
-  const signals = await createTrafficSignalRenderer(device, format, cameraBuffer, graph, config.laneWidth);
+  const signals = await createTrafficSignalRenderer(
+    device, format, cameraBuffer, graph, config.laneWidth, vehicles.signalLookupBytes,
+  );
 
   const module = await compileShader(device, "Lit city ground", environmentShader + shader);
   const pipeline = await device.createRenderPipelineAsync({
@@ -225,7 +274,19 @@ async function main() {
 
   function resetPopulation(options: typeof initialOptions) {
     lastZoneTime = undefined
-    const result = vehicles.reset(options);
+    const preload = evaluationLayout && evaluation
+      ? createEvaluationPopulation(evaluationLayout, evaluation, options.seed) : undefined;
+    if (preload) {
+      vehicles.debugReset(preload.states);
+      countInput.value = String(preload.states.length);
+    }
+    const result = preload ? {
+      admitted: preload.states.length, requested: preload.states.length, buses: preload.buses,
+      cars: preload.states.length - preload.buses,
+    } : vehicles.reset(options);
+    delete status.dataset.forecastTick;
+    delete status.dataset.forecastLatencyMs;
+    delete status.dataset.forecastNeighborhoods;
     pendingStep = false;
     vehicles.setPaused(paused);
     population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
@@ -251,10 +312,14 @@ async function main() {
       return;
     }
       
-    const topologyChanged = topologySelect.value !== config.topology;
-    if (topologyChanged || schedulerSelect.value !== scheduler || seed !== config.seed) {
+    const topologyChanged = topologySelect.value !== initialTopology;
+    if (topologyChanged || schedulerSelect.value !== scheduler || (!evaluation && seed !== config.seed)) {
       if (topologyChanged) {
         query.delete("layoutVariation");
+        if (evaluation && topologySelect.value === "corridor") query.delete("evaluation");
+        else if (evaluation && topologySelect.value === "district" && query.get("neighborhoods") === "16") {
+          query.set("neighborhoods", "8");
+        }
       }
       query.set("scheduler", schedulerSelect.value);
 
@@ -334,10 +399,10 @@ async function main() {
       environment.update(viewProjection, camera.eyePosition, now / 1000, width, height);
 
       const encoder = device.createCommandEncoder();
-      if (pendingStep) { vehicles.encodeStep(encoder); pendingStep = false; }
+      if (pendingStep) pendingStep = !vehicles.encodeStep(encoder);
       else vehicles.encodeFrame(encoder, frameDt);
       status.dataset.steps = String(Math.round(vehicles.simulationTime * 60));
-      signals.update(vehicles.simulationTime);
+      signals.update(vehicles.simulationTime, vehicles.signalStates);
       const clockStep = Math.floor(vehicles.simulationTime * 10);
       if (clockStep !== lastClockUpdate) {
         clock.textContent = `${paused ? "Paused" : "Simulation"}: ${vehicles.simulationTime.toFixed(1)} s`;
@@ -380,6 +445,13 @@ async function main() {
 
       pass.end();
       device.queue.submit([encoder.finish()]);
+      void vehicles.finishForecastDecision()?.then(decision => {
+        if (decision && !stopped) {
+          status.dataset.forecastTick = String(decision.tick);
+          status.dataset.forecastNeighborhoods = String(decision.winners.length);
+          status.dataset.forecastLatencyMs = String(vehicles.forecastLatencyMs);
+        }
+      }).catch(fail);
       framesInFlight++;
       void device.queue.onSubmittedWorkDone().then(() => { framesInFlight--; }).catch(error => { if (!stopped) fail(error); });
 

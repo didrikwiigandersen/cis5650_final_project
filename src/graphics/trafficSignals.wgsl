@@ -1,7 +1,14 @@
 @group(0) @binding(0) var<uniform> viewProjection: mat4x4f;
-// x/z, incoming yaw, axis (0 east/west, 1 north/south).
-@group(0) @binding(1) var<storage, read> signals: array<vec4f>;
-@group(0) @binding(2) var<uniform> clock: vec4f;
+struct SignalInstance {
+  pose: vec3f, // x/z and incoming yaw
+  packedApproach: u32, // destination node and approach axis
+}
+struct SignalUniforms {
+  clock: vec4f,
+  state: array<vec4u, SIGNAL_LOOKUP_VECTORS>,
+}
+@group(0) @binding(1) var<storage, read> signals: array<SignalInstance>;
+@group(0) @binding(2) var<uniform> signalUniforms: SignalUniforms;
 
 struct VertexOutput {
   @builtin(position) clipPosition: vec4f,
@@ -35,21 +42,20 @@ fn vs(@builtin(vertex_index) vertexIndex: u32,
     let lamp = part - 2u;
     size = vec3f(0.38, 0.25, 0.35);
     center = vec3f(0.0, 3.27 - f32(lamp) * 0.36, 0.0);
-    // No new entry on amber; the one-second all-red interval clears junctions.
-    let cycle = clock.x - floor(clock.x / 26.0) * 26.0;
-    let phase = select(cycle, cycle - 13.0, signal.w == 1.0);
-    let green = phase >= 0.0 && phase < 10.0;
-    let amber = phase >= 10.0 && phase < 12.0;
-    let activeLamp = select(select(0u, 1u, amber), 2u, green);
+    let junctionId = signal.packedApproach >> 1u;
+    var encodedPhase = 0u;
+    if (junctionId / 4u < SIGNAL_LOOKUP_VECTORS) {
+      encodedPhase = signalUniforms.state[junctionId / 4u][junctionId % 4u];
+    }
+    let activeLamp = signalLamp(signal.packedApproach & 1u, signalUniforms.clock.x, encodedPhase);
     let lampColor = array<vec3f, 3>(vec3f(1.0, 0.08, 0.035),
       vec3f(1.0, 0.68, 0.04), vec3f(0.08, 1.0, 0.34));
     color = lampColor[lamp] * select(0.075, 1.0, activeLamp == lamp);
   }
   let local = corners[indices[vertexIndex % 36u]] * size + center;
-  let c = cos(signal.z);
-  let s = sin(signal.z);
-  let position = vec3f(local.x * c - local.z * s + signal.x,
-    local.y, local.x * s + local.z * c + signal.y);
+  let c = cos(signal.pose.z);
+  let s = sin(signal.pose.z);
+  let position = vec3f(local.x * c - local.z * s + signal.pose.x, local.y, local.x * s + local.z * c + signal.pose.y);
   return VertexOutput(viewProjection * vec4f(position, 1.0), color);
 }
 
