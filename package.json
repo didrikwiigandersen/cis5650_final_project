@@ -7,7 +7,8 @@
     "build": "tsc && vite build",
     "test": "npm run test:unit",
     "test:unit": "vitest run",
-    "test:gpu": "playwright test"
+    "test:gpu": "playwright test",
+    "benchmark:forecast": "node tests/benchmarks/forecast/run.mjs"
   },
   "dependencies": {
     "wgpu-matrix": "3.4.0"
