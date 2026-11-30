@@ -3,6 +3,8 @@ import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
 import { generateCity } from "./city/generateCity";
+import { generateBuildings } from "./city/generateBuildings";
+import { buildSignalCorridor, CORRIDOR_JUNCTION_IDS } from "./trafficForecast/corridor";
 import { buildCityVertices } from "./city/buildCityVertices";
 import { createEnvironment, environmentShader } from "./graphics/environment";
 import { compileShader } from "./graphics/gpuShader";
@@ -46,22 +48,27 @@ async function main() {
   context.configure({ device, format });
 
   const layoutVariation = query.get("layoutVariation");
+  const topology = query.get("topology");
+  const corridor = topology === "corridor";
+  const predictiveSignals = corridor && query.get("forecast") === "1";
 
   const config: CityConfig = {
-    blocksX: Number(query.get("blocks") ?? 64),
-    blocksZ: Number(query.get("blocks") ?? 64),
+    blocksX: corridor ? 3 : Number(query.get("blocks") ?? 64),
+    blocksZ: corridor ? 2 : Number(query.get("blocks") ?? 64),
     blockSpacing: 65,
-    topology: query.get("topology") === "grid" ? "grid" : "district",
+    topology: topology === "grid" ? "grid" : "district",
     layoutVariation: layoutVariation === null ? undefined : Number(layoutVariation),
     laneWidth: 3.5,
     buildingDensity: 0.75,
     seed: Number(query.get("seed") ?? 12345),
   };
 
-  const city = generateCity(config);
+  const corridorGraph = corridor ? buildSignalCorridor(config.blockSpacing, config.laneWidth) : undefined;
+  const city = corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) } 
+    : generateCity(config);
   const graph = city.roadGraph;
   const buildings = city.buildings;
-  const positions = new Float32Array(buildCityVertices(graph, city.config));
+  const positions = new Float32Array(buildCityVertices(graph, config));
 
   const vertices = device.createBuffer({
     size: positions.byteLength,
@@ -86,12 +93,13 @@ async function main() {
     config.seed,
   );
 
-  const initialOptions = { count: Number(query.get("vehicles") ?? 2000), seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
+  const initialOptions = { count: Number(query.get("vehicles") ?? (corridor ? 30 : 2000)), seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
   countInput.value = String(initialOptions.count);
   busInput.value = String(initialOptions.busFraction * 100);
   seedInput.value = String(initialOptions.seed);
   const topologySelect = document.querySelector<HTMLSelectElement>("#topology")!;
-  topologySelect.value = config.topology!;
+  topologySelect.value = corridor ? "corridor" : config.topology!;
+  const initialTopology = topologySelect.value;
   const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
   const scheduler: IntersectionScheduler = query.get("scheduler") === "legacy" ? "legacy"
     : query.get("scheduler") === "per-zone" ? "per-zone" : "bitmask";
@@ -108,6 +116,7 @@ async function main() {
                                         : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
 
 
+  if (predictiveSignals) schedulerInfo.textContent += " · Predictive signals";
   const timingInfo = document.querySelector<HTMLParagraphElement>("#scheduler-timing")!;
   if (query.get("profile") === "1") {
     timingInfo.textContent = profileScheduler
@@ -117,7 +126,8 @@ async function main() {
 
   const vehicles = await createVehicleSystem(
     device, graph, config.laneWidth, initialOptions,
-    { scheduler, profileScheduler, maskTables },
+    { scheduler, profileScheduler, maskTables, controlledJunctionIds: corridor ? CORRIDOR_JUNCTION_IDS : undefined,
+      predictiveSignals },
   );
   let timingReadPending = false;
 
@@ -226,6 +236,7 @@ async function main() {
   function resetPopulation(options: typeof initialOptions) {
     lastZoneTime = undefined
     const result = vehicles.reset(options);
+    delete status.dataset.forecastTick;
     pendingStep = false;
     vehicles.setPaused(paused);
     population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
@@ -251,7 +262,7 @@ async function main() {
       return;
     }
       
-    const topologyChanged = topologySelect.value !== config.topology;
+    const topologyChanged = topologySelect.value !== initialTopology;
     if (topologyChanged || schedulerSelect.value !== scheduler || seed !== config.seed) {
       if (topologyChanged) {
         query.delete("layoutVariation");
@@ -334,10 +345,10 @@ async function main() {
       environment.update(viewProjection, camera.eyePosition, now / 1000, width, height);
 
       const encoder = device.createCommandEncoder();
-      if (pendingStep) { vehicles.encodeStep(encoder); pendingStep = false; }
+      if (pendingStep) pendingStep = !vehicles.encodeStep(encoder);
       else vehicles.encodeFrame(encoder, frameDt);
       status.dataset.steps = String(Math.round(vehicles.simulationTime * 60));
-      signals.update(vehicles.simulationTime);
+      signals.update(vehicles.simulationTime, vehicles.signalStates);
       const clockStep = Math.floor(vehicles.simulationTime * 10);
       if (clockStep !== lastClockUpdate) {
         clock.textContent = `${paused ? "Paused" : "Simulation"}: ${vehicles.simulationTime.toFixed(1)} s`;
@@ -380,6 +391,9 @@ async function main() {
 
       pass.end();
       device.queue.submit([encoder.finish()]);
+      void vehicles.finishForecastDecision()?.then(decision => {
+        if (decision && !stopped) status.dataset.forecastTick = String(decision.tick);
+      }).catch(fail);
       framesInFlight++;
       void device.queue.onSubmittedWorkDone().then(() => { framesInFlight--; }).catch(error => { if (!stopped) fail(error); });
 

@@ -60,6 +60,10 @@ export interface VehicleExecutionOptions {
   readonly maskTables?: MovementMaskData;
   /** Requires timestamp-query on the supplied device. */
   readonly profileScheduler?: boolean;
+  // Optional junctions whose signals can be controlled at fixed-step boundaries. (back-compat)
+  readonly controlledJunctionIds?: readonly number[];
+  /** Use the GPU forecast for a small corridor with controlled junctions. */
+  readonly predictiveSignals?: boolean;
 }
 
 export interface VehicleReservation {

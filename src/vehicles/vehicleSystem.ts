@@ -2,6 +2,13 @@ import { packMovementMasks, packReservations, RESERVATION_WORDS } from "./reserv
 import type { VehicleExecutionOptions, VehicleReservation, JunctionReservationStats } from "./reservations";
 import { SchedulerProfiler } from "./schedulerProfiler";
 import computeShader from "./vehicleSimulation.wgsl?raw";
+import signalLamps from "../trafficForecast/signalLamps.wgsl?raw";
+import { packSignalState, SIGNAL_STATE_BYTES, SignalControl } from "../trafficForecast/signalControl";
+import type { ControlledSignalState } from "../trafficForecast/signalControl";
+import type { SignalAction } from "../trafficForecast/phase";
+import { buildCorridorForecastTopology } from "../trafficForecast/corridor";
+import { LiveForecast } from "../trafficForecast/live";
+import type { LiveForecastDecision } from "../trafficForecast/live";
 
 import type { RoadGraph } from "../city/types";
 import {
@@ -24,7 +31,9 @@ import type {
   VehicleTypeId,
 } from "./types";
 
-const FIXED_TIMESTEP = 1 / 60;
+const TICKS_PER_SECOND = 60;
+const FIXED_TIMESTEP = 1 / TICKS_PER_SECOND;
+const FORECAST_INTERVAL_TICKS = 2 * TICKS_PER_SECOND;
 const MAX_SUBSTEPS = 4;
 const UNIFORM_SLOT_COUNT = MAX_SUBSTEPS + 1;
 const WORKGROUP_SIZE = 64;
@@ -34,7 +43,8 @@ const VEHICLE_STATE_BYTES = 48;
 const PROPOSAL_BYTES = 32;
 const JUNCTION_BYTES = 16;
 const RENDER_STATE_BYTES = 32;
-const UNIFORM_BYTES = 32;
+const SIGNAL_STATE_OFFSET = 32;
+const UNIFORM_BYTES = SIGNAL_STATE_OFFSET + SIGNAL_STATE_BYTES;
 
 interface Pipelines {
   readonly clear: GPUComputePipeline;
@@ -43,6 +53,7 @@ interface Pipelines {
   readonly arbitrate: GPUComputePipeline;
   readonly move: GPUComputePipeline;
   readonly render: GPUComputePipeline;
+  readonly forecastCount?: GPUComputePipeline;
 }
 
 interface BindGroups {
@@ -150,10 +161,11 @@ function formatCompilationErrors(info: GPUCompilationInfo): string {
 async function createPipelines(
   device: GPUDevice,
   perZone: boolean,
+  predictiveSignals: boolean,
 ): Promise<Pipelines> {
   const module = device.createShaderModule({
     label: "Vehicle simulation compute shader",
-    code: computeShader,
+    code: signalLamps + computeShader,
   });
   const compilation = await module.getCompilationInfo();
   const errors = formatCompilationErrors(compilation);
@@ -177,15 +189,16 @@ async function createPipelines(
     }
   }
 
-  const [clear, index, prepare, arbitrate, move, render] = await Promise.all([
+  const [clear, index, prepare, arbitrate, move, render, forecastCount] = await Promise.all([
     pipeline("Clear vehicle spatial index", "clearSpatialIndex"),
     pipeline("Build vehicle spatial index", "buildSpatialIndex"),
     pipeline("Vehicle prepare-requests pipeline", "prepareRequests"),
     pipeline("Vehicle junction-arbitration pipeline", "arbitrateJunctions"),
     pipeline("Vehicle movement pipeline", "moveVehicles"),
     pipeline("Vehicle render-pose pipeline", "writeRenderPoses"),
+    predictiveSignals ? pipeline("Count forecast cells", "countForecastCells") : undefined,
   ]);
-  return { clear, index, prepare, arbitrate, move, render };
+  return { clear, index, prepare, arbitrate, move, render, forecastCount };
 }
 
 function makeBindGroups(
@@ -294,6 +307,7 @@ function packUniform(
   tick: number,
   vehicleCount: number,
   schedulerMode: number,
+  signals: readonly ControlledSignalState[] = [],
 ): ArrayBuffer {
   const data = new ArrayBuffer(UNIFORM_BYTES);
   const view = new DataView(data);
@@ -302,6 +316,7 @@ function packUniform(
   view.setUint32(8, tick >>> 0, true);
   view.setUint32(12, vehicleCount >>> 0, true);
   view.setUint32(16, schedulerMode, true);
+  packSignalState(view, SIGNAL_STATE_OFFSET, signals);
   return data;
 }
 
@@ -580,6 +595,8 @@ class GpuVehicleSystem implements VehicleSystem {
     private readonly bindGroups: BindGroups,
     private readonly buffers: OwnedBuffers,
     private readonly execution: VehicleExecutionOptions,
+    private readonly signalControl: SignalControl | undefined,
+    private readonly forecast: LiveForecast | undefined,
     private readonly profiler?: SchedulerProfiler,
   ) {
     this.renderBuffer = buffers.render;
@@ -595,6 +612,18 @@ class GpuVehicleSystem implements VehicleSystem {
 
   get simulationTime(): number {
     return this.baseSimulationTime + this.tick * FIXED_TIMESTEP;
+  }
+
+  get signalStates(): readonly ControlledSignalState[] {
+    return this.signalControl?.states ?? [];
+  }
+
+  requestSignalAction(junctionId: number, action: SignalAction): void {
+    this.assertAlive();
+    if (!this.signalControl) {
+      throw new Error("Signal control is disabled.");
+    }
+    this.signalControl.request(junctionId, action);
   }
 
   reset(options: VehicleSpawnOptions): VehicleResetResult {
@@ -619,15 +648,15 @@ class GpuVehicleSystem implements VehicleSystem {
     this.assertAlive();
     finiteNonnegative(frameDt, "frameDt");
     this.profiler?.beginFrame();
-    if (this.paused) return;
+    if (this.paused || this.forecast?.waiting) return;
 
     const accumulated = this.accumulator + frameDt;
     const available = Math.floor(accumulated / FIXED_TIMESTEP);
-    const steps = Math.min(available, MAX_SUBSTEPS);
-    // Whole steps beyond the cap are intentionally dropped; the substep phase
-    // (fractional remainder) survives a stall.
-    this.accumulator =
-      accumulated - available * FIXED_TIMESTEP;
+    const frameSteps = Math.min(available, MAX_SUBSTEPS);
+    const stepsToDecision = FORECAST_INTERVAL_TICKS - this.tick % FORECAST_INTERVAL_TICKS;
+    const steps = this.forecast ? Math.min(frameSteps, stepsToDecision) : frameSteps;
+    // Keep steps deferred at a decision boundary as well as the normal fractional remainder.
+    this.accumulator = accumulated - available * FIXED_TIMESTEP + (frameSteps - steps) * FIXED_TIMESTEP;
 
     if (steps === 0) return;
 
@@ -639,6 +668,7 @@ class GpuVehicleSystem implements VehicleSystem {
       // keeps GPU signal decisions aligned with simulationTime immediately
       // after encodeFrame returns.
       const stepTick = this.tick + 1;
+      this.signalControl?.advance(TICKS_PER_SECOND);
       const stepTime =
         this.baseSimulationTime + stepTick * FIXED_TIMESTEP;
       writeWholeBufferAt(
@@ -651,6 +681,7 @@ class GpuVehicleSystem implements VehicleSystem {
           stepTick,
           this.activeCountValue,
           this.execution.scheduler === "legacy" ? 0 : 1,
+          this.signalStates,
         ),
       );
 
@@ -703,6 +734,9 @@ class GpuVehicleSystem implements VehicleSystem {
         this.currentState = 1 - this.currentState;
       }
       this.tick = stepTick;
+      if (this.forecast && stepTick % FORECAST_INTERVAL_TICKS === 0) {
+        this.forecast.encode(encoder, stepTick, this.currentState, vehicleWorkgroups, this.signalStates);
+      }
     }
 
     if (this.activeCountValue > 0) {
@@ -722,12 +756,27 @@ class GpuVehicleSystem implements VehicleSystem {
     }
   }
 
-  encodeStep(encoder: GPUCommandEncoder): void {
+  encodeStep(encoder: GPUCommandEncoder): boolean {
+    if (this.forecast?.waiting) return false;
     const paused = this.paused;
     this.paused = false;
     this.accumulator = 0;
     try { this.encodeFrame(encoder, FIXED_TIMESTEP); }
     finally { this.paused = paused; this.accumulator = 0; }
+    return true;
+  }
+
+  finishForecastDecision(): Promise<LiveForecastDecision | undefined> | undefined {
+    this.assertAlive();
+    return this.forecast?.finish(({ actions }) => {
+      this.signalStates.forEach(({ junctionId }, index) => this.requestSignalAction(junctionId, actions[index]));
+    });
+  }
+
+  debugReadForecastCounts(): Promise<Uint32Array> {
+    this.assertAlive();
+    if (!this.forecast) throw new Error("Live forecasting is disabled.");
+    return this.forecast.debugReadCounts();
   }
 
   debugReset(
@@ -853,6 +902,7 @@ class GpuVehicleSystem implements VehicleSystem {
     if (this.destroyed) return;
     this.destroyed = true;
     this.profiler?.destroy();
+    this.forecast?.destroy();
     this.buffers.masks.destroy();
     this.buffers.reservations.destroy();
     this.buffers.points.destroy();
@@ -907,6 +957,8 @@ class GpuVehicleSystem implements VehicleSystem {
     this.tick = 0;
     this.accumulator = 0;
     this.currentState = 0;
+    this.signalControl?.reset();
+    this.forecast?.reset();
   }
 
   private assertAlive(): void {
@@ -952,6 +1004,11 @@ export async function createVehicleSystem(
   const packed = packVehicleRoadData(roadData);
   const capacity = roadData.maximumPopulation;
   const junctionCount = graph.intersections.length;
+  const signalControl = execution.controlledJunctionIds?.length ? new SignalControl(execution.controlledJunctionIds, junctionCount)
+    : undefined;
+  if (execution.predictiveSignals && !signalControl) throw new RangeError("Live forecasting requires controlled junctions.");
+  const forecastTopology = signalControl && execution.predictiveSignals ? buildCorridorForecastTopology(roadData, signalControl.states.map(({ junctionId }) => junctionId))
+    : undefined;
 
   if (
     device.limits.maxComputeInvocationsPerWorkgroup < WORKGROUP_SIZE ||
@@ -1033,6 +1090,7 @@ export async function createVehicleSystem(
   device.pushErrorScope("validation");
   let scopeOpen = true;
   let profiler: SchedulerProfiler | undefined;
+  let forecast: LiveForecast | undefined;
   try {
     const uniform = createOwnedBuffer(device, owned, {
       label: "Vehicle step uniforms",
@@ -1126,7 +1184,10 @@ export async function createVehicleSystem(
       packed.transitionConnectorIds,
     );
 
-    const pipelines = await createPipelines(device, scheduler === "per-zone");
+    const pipelines = await createPipelines(device, scheduler === "per-zone", forecastTopology !== undefined);
+    if (forecastTopology && pipelines.forecastCount) {
+      forecast = await LiveForecast.create(device, forecastTopology, pipelines.forecastCount, buffers.states);
+    }
     if (execution.profileScheduler) profiler = new SchedulerProfiler(device);
     const bindGroups = makeBindGroups(
       device,
@@ -1152,6 +1213,8 @@ export async function createVehicleSystem(
       bindGroups,
       buffers,
       settings,
+      signalControl,
+      forecast,
       profiler,
     );
     system.reset(options);
@@ -1159,6 +1222,7 @@ export async function createVehicleSystem(
   } catch (error) {
     if (scopeOpen) await device.popErrorScope();
     profiler?.destroy();
+    forecast?.destroy();
     for (const buffer of owned) buffer.destroy();
     throw error;
   }
