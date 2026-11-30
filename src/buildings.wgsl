@@ -1,24 +1,18 @@
-@group(0) @binding(0) var<uniform> viewProjection: mat4x4f;
+
 
 struct BuildingOutput {
   @builtin(position) position: vec4f,
   @location(0) world: vec3f,
   @location(1) normal: vec3f,
   @location(2) @interpolate(flat) material: vec4f,
+  @location(3) previous: vec4f,
 }
 @vertex
 fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) material: vec4f) -> BuildingOutput {
-  return BuildingOutput(viewProjection * vec4f(position,1), position, normal, material);
-}
-@vertex
-fn shadowVS(@location(0) position: vec3f) -> @builtin(position) vec4f {
-  return environment.lightViewProjection * vec4f(position,1);
-}
-fn facadeRandom(p: vec2f) -> f32 {
-  return fract(sin(dot(p,vec2f(127.1,311.7))) * 43758.5453);
+  return BuildingOutput(cameraFrame.current * vec4f(position,1), position, normal, material, cameraFrame.previous * vec4f(position,1));
 }
 @fragment
-fn fs(input: BuildingOutput) -> @location(0) vec4f {
+fn fs(input: BuildingOutput) -> SurfaceOutput {
   let style = u32(input.material.x);
   let seed = input.material.y;
   let finish = input.material.z;
@@ -35,19 +29,20 @@ fn fs(input: BuildingOutput) -> @location(0) vec4f {
   let cell = floor(grid);
   let local = fract(grid);
   let aa = max(fwidth(grid), vec2f(0.002));
+  let minification = smoothstep(0.35,1.1,max(aa.x,aa.y));
   if (side && finish < 1.5) {
     let border = select(0.16,0.055,style == 0u);
     let paneX = smoothstep(border-aa.x,border+aa.x,local.x) * (1.0-smoothstep(1.0-border-aa.x,1.0-border+aa.x,local.x));
     let paneY = smoothstep(0.22-aa.y,0.22+aa.y,local.y) * (1.0-smoothstep(0.85-aa.y,0.85+aa.y,local.y));
-    let pane = paneX * paneY;
+    let pane = mix(paneX * paneY,(1.0-2.0*border)*0.63,minification);
     let room = facadeRandom(cell + vec2f(seed * 1000.0));
     let reflection = mix(vec3f(0.045,0.10,0.15),vec3f(0.40,0.60,0.73),0.35+0.4*room);
     let fresnel = pow(1.0 - abs(dot(normal, normalize(environment.camera.xyz-input.world))),5.0);
     let glazing = reflection * (0.5 + fresnel) + vec3f(0.06,0.07,0.08) * room;
     albedo = mix(albedo, glazing, pane);
     roughness = mix(0.85,0.13,pane);
-    let occupied = smoothstep(0.87,0.9,room);
-    emission = vec3f(1.0,0.62,0.24) * occupied * pane * 0.25;
+    let averageEmission=vec3f(0.955,0.521,0.268)*0.36*3.14*select(0.428,0.56,style==0u);
+    emission = mix(windowRoomRadiance(room)*pane,averageEmission,minification);
     if (style == 2u) {
       let brick = vec2f(horizontal * 1.8 + f32(i32(floor(input.world.y*3.0)) & 1) * 0.5, input.world.y * 3.0);
       let mortar = step(0.92,fract(brick.x)) + step(0.87,fract(brick.y));
@@ -74,6 +69,5 @@ fn fs(input: BuildingOutput) -> @location(0) vec4f {
   }
   if (!side && finish > 0.5 && finish < 1.5) { albedo = vec3f(0.06,0.14,0.20); roughness = 0.15; }
   if (finish > 1.5) { albedo = mix(vec3f(0.16,0.19,0.21),vec3f(0.50,0.48,0.43),seed); roughness = 0.65; }
-  let color = shadeSurface(input.world,normal,albedo,roughness) + emission;
-  return vec4f(displayColor(color),1);
+  return surfaceOutput(albedo,normal,roughness,emission,input.previous,input.world);
 }

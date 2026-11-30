@@ -12,7 +12,7 @@ export interface CityConfig {
   buildingDensity: number;
   seed: number;
   topology?: "grid" | "district";
-  layoutVariation?: number // [0, 1] range (0=grid, 1=largest district)
+  layoutVariation?: number // 0 = regular grid, 1 = maximum district variation
 }
 
 // Connecting junction for roads

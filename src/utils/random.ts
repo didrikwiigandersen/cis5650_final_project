@@ -1,6 +1,5 @@
-// Math
 // Seeded Mulberry32 generator
-//https://github.com/cprosche/mulberry32
+// https://github.com/cprosche/mulberry32
 export function random(a: number) {
   return function () {
     a |= 0;

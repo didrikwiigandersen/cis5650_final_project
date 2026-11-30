@@ -32,15 +32,8 @@ function difference(a: Vec2, b: Vec2): Vec2 {
   return [b[0] - a[0], b[1] - a[1]];
 }
 
-// Sizes one shared 4x4 gid junction
 /**
- * 
- * All movements through a junction has to agree on where each bit is in world space otherwise two masks
- * could use the same bit to refer to different places of the road
- * 
- * @param graph 
- * @param roads 
- * @returns 
+ * Sizes a shared grid so every movement at a junction uses the same zone-to-bit mapping.
  */
 function makeGrids(
   graph: RoadGraph,
@@ -70,17 +63,7 @@ function makeGrids(
 }
 
 /**
- *
- * Builds an aabb around every position the vehicles padded rectangle could occupy over a small path piece
- * => marks intersected grid cells. To avoid intersections, it also can include an extra corner cell, which
- * might be inefficient but prioritizes "safety"
- * 
- * @param grid 
- * @param centers 
- * @param tangents 
- * @param halfLength 
- * @param halfWidth 
- * @returns 
+ * Marks cells overlapped by a conservative AABB of the padded vehicle's swept footprint.
  */
 function sweepMask(
   grid: ConflictZoneGrid,
@@ -115,14 +98,14 @@ function sweepMask(
     extentX = Math.min(
       radius,
       halfLength * Math.abs(forwardX) +
-        halfWidth * Math.abs(forwardZ) +
-        rotationPad,
+      halfWidth * Math.abs(forwardZ) +
+      rotationPad,
     );
     extentZ = Math.min(
       radius,
       halfLength * Math.abs(forwardZ) +
-        halfWidth * Math.abs(forwardX) +
-        rotationPad,
+      halfWidth * Math.abs(forwardX) +
+      rotationPad,
     );
   }
 
@@ -135,7 +118,7 @@ function sweepMask(
   for (let row = 0; row < CONFLICT_GRID_SIZE; row++) {
     const z = grid.minZ + row * grid.cellSize;
     if (maxZ < z || minZ > z + grid.cellSize) {
-        continue
+      continue
     };
 
     for (let column = 0; column < CONFLICT_GRID_SIZE; column++) {
@@ -150,17 +133,7 @@ function sweepMask(
 }
 
 /**
- * .
- * [lo, hi] distance interval -> via connector arc length it converts path to bezier.
- * Then splits the interval into pieces to check along with better acc
- * 
- * @param grid 
- * @param connector 
- * @param lo 
- * @param hi 
- * @param halfLength 
- * @param halfWidth 
- * @returns 
+ * Converts a connector distance interval to subdivided Bezier pieces for footprint bounds.
  */
 function connectorSweep(
   grid: ConflictZoneGrid,
@@ -244,16 +217,8 @@ function roadSweep(
 }
 
 /**
- * 
- * Generates the reservation masks for one vehicle type crossing a junction.
- * At each step along the path, store the junction cells the vehicle
- * could still touch -> release each cell after the whole vehicle clears it.
- * 
- * @param roads 
- * @param grid 
- * @param connector 
- * @param typeId 
- * @returns 
+ * Stores the cells a vehicle could still touch at each path sample, releasing
+ * each cell only after the full vehicle body clears it.
  */
 function remainingMasks(
   roads: VehicleRoadData,
@@ -297,11 +262,8 @@ function remainingMasks(
     }
   }
 
-  // A grant can happen up to one metre before the stop line
-  // Negative connector progress reads sample zero in the shader
-  // Idea: firstGrant is the EARLIEST vehicle-center posiition along the incoming lane where that permission can be given.
-  // Rule: vehicle can request permission when its front bumper is within 1 meter of the stop line
-  // scheduler grants permission to enter the intersection based on these
+  // Grants can begin one metre before the stop line. Include that approach in
+  // sample zero, which also covers negative connector progress in the shader.
   const firstGrant =
     incoming.length -
     roads.guardDistance -
@@ -317,8 +279,8 @@ function remainingMasks(
   );
 
   let zeroIndex = swept.length;
-  while (zeroIndex > 0 && swept[zeroIndex - 1] === 0){
-     zeroIndex--;
+  while (zeroIndex > 0 && swept[zeroIndex - 1] === 0) {
+    zeroIndex--;
   }
 
   if (

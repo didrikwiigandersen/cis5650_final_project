@@ -42,6 +42,13 @@ export class Camera {
     }, options);
   }
 
+  lookAt(position: readonly number[], target: readonly number[]) {
+    this.position.set(position);
+    const dx = target[0] - position[0], dy = target[1] - position[1], dz = target[2] - position[2];
+    this.yaw = Math.atan2(dz, dx); this.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    this.keys.clear();
+  }
+
   get eyePosition() {
     return this.position;
   }
@@ -64,7 +71,7 @@ export class Camera {
     vec3.addScaled(move, right, axis("KeyD", "KeyA"), move);
     vec3.addScaled(move, this.up, axis("KeyE", "KeyQ"), move);
     vec3.normalize(move, move);
-    vec3.addScaled(this.position, move, this.moveSpeed * dt, this.position);
+    vec3.addScaled(this.position, move, Math.min(this.moveSpeed, Math.max(8, this.position[1] * 1.1)) * dt, this.position);
 
     const target = vec3.add(this.position, forward);
     const view = mat4.lookAt(this.position, target, this.up);

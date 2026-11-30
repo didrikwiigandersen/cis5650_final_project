@@ -28,8 +28,7 @@ export interface PackedVehicleRoadData {
   readonly spatialBinCount: number;
   /** One 208-byte record per connector: 12 f32, 4 u32, then 36 f32. */
   readonly connectors: ArrayBuffer;
-  /** Connector IDs flattened in the order described by each road record. */
-  /** Packed u32 connector IDs, ready for a storage-buffer upload. */
+  /** Packed u32 connector IDs in the order described by each road record. */
   readonly transitionConnectorIds: ArrayBuffer;
 }
 
@@ -65,13 +64,13 @@ export function cubicPoint(controlPoints: readonly [Vec2, Vec2, Vec2, Vec2], t: 
   const b3 = t * t * t;
   return [
     b0 * controlPoints[0][0] +
-      b1 * controlPoints[1][0] +
-      b2 * controlPoints[2][0] +
-      b3 * controlPoints[3][0],
+    b1 * controlPoints[1][0] +
+    b2 * controlPoints[2][0] +
+    b3 * controlPoints[3][0],
     b0 * controlPoints[0][1] +
-      b1 * controlPoints[1][1] +
-      b2 * controlPoints[2][1] +
-      b3 * controlPoints[3][1],
+    b1 * controlPoints[1][1] +
+    b2 * controlPoints[2][1] +
+    b3 * controlPoints[3][1],
   ];
 }
 
@@ -82,11 +81,11 @@ export function cubicDerivative(
   const oneMinusT = 1 - t;
   return [
     3 * oneMinusT * oneMinusT * (controlPoints[1][0] - controlPoints[0][0]) +
-      6 * oneMinusT * t * (controlPoints[2][0] - controlPoints[1][0]) +
-      3 * t * t * (controlPoints[3][0] - controlPoints[2][0]),
+    6 * oneMinusT * t * (controlPoints[2][0] - controlPoints[1][0]) +
+    3 * t * t * (controlPoints[3][0] - controlPoints[2][0]),
     3 * oneMinusT * oneMinusT * (controlPoints[1][1] - controlPoints[0][1]) +
-      6 * oneMinusT * t * (controlPoints[2][1] - controlPoints[1][1]) +
-      3 * t * t * (controlPoints[3][1] - controlPoints[2][1]),
+    6 * oneMinusT * t * (controlPoints[2][1] - controlPoints[1][1]) +
+    3 * t * t * (controlPoints[3][1] - controlPoints[2][1]),
   ];
 }
 
@@ -194,8 +193,10 @@ export function buildVehicleRoadData(graph: RoadGraph, laneWidth: number): Vehic
       throw new RangeError(`Segment ${index} is too short (${length}); vehicle simulation requires at least ${minimumSegmentLength} m for two guards and a bus.`);
     }
     const direction = samplePath(path, length - laneWidth).direction;
-    validatedSegments.push({ id: index, fromNodeId: segment.fromNodeId, toNodeId: segment.toNodeId,
-      start: path[0], path, direction, length, speedLimit: segment.speedLimit });
+    validatedSegments.push({
+      id: index, fromNodeId: segment.fromNodeId, toNodeId: segment.toNodeId,
+      start: path[0], path, direction, length, speedLimit: segment.speedLimit
+    });
   }
 
   for (let nodeId = 0; nodeId < graph.outgoingSegmentIds.length; nodeId++) {

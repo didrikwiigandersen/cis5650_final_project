@@ -91,18 +91,7 @@ const WEST = 2;
 const SOUTH = 4;
 const NORTH = 8;
 
-/**
- * Building steps:
- * 1. Place "Activity Centers" -> seed places a downtown near the middle of map. (on larger maps can also add a secondary center)
- * 2. Divide map into blocks -> recursively split rectangles along an axis. Rects near activity centers have smaller max block size
- * so it gets split more often. layoutVariation=0 idealy should give a regular grid and 1 lets blocks grow farther out
- * 3. Turn block bounds into streets -> shared boundaries become the roads, and seed can add diagonal shortcuts across some blocks.
- * 4. Build graph with junctions and streets, generating valid lanes/paths.
- * 
- * @param config 
- * @returns 
- */
-
+/** Generates streets from subdivided blocks, with smaller blocks near activity centers. */
 export function generateRoadGraph(config: CityConfig) {
   const { blocksX, blocksZ, blockSpacing, laneWidth } = config;
   if (!Number.isSafeInteger(config.seed))
@@ -141,7 +130,7 @@ export function generateRoadGraph(config: CityConfig) {
   const hasDowntown = variation > 0 && blocksX >= 2 && blocksZ >= 2;
   const row = blocksX + 1;
 
-  // bitmask 
+  // Cardinal street connections at each grid point.
   const edges = new Uint8Array(row * (blocksZ + 1));
 
   function horizontal(x0: number, x1: number, z: number) {
@@ -195,7 +184,7 @@ export function generateRoadGraph(config: CityConfig) {
       vertical(block.north, block.south, block.east);
     }
 
-    // Sample individual block => The diagonals have disjoint open interiors
+    // Diagonals stay inside separate blocks to avoid unmodelled crossings.
     const candidates = blocks.filter((block) => {
       const w = block.east - block.west;
       const d = block.south - block.north;
@@ -218,8 +207,7 @@ export function generateRoadGraph(config: CityConfig) {
     }
   }
 
-  // Collapse straight runs
-  // keep corners, crossings, T-junctions, and diagonal endpoints
+  // Collapse straight runs while retaining corners, junctions, and diagonal endpoints.
   const nodeIds = new Int32Array(edges.length).fill(-1);
   const nodes: NetworkInput["nodes"][number][] = [];
   for (let at = 0; at < edges.length; at++) {

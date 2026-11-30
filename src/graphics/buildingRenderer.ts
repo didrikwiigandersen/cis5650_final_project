@@ -1,4 +1,6 @@
 import type { BuildingInstance } from "../city/types";
+import { surfaceShader, surfaceTargets } from "./gbuffer";
+import facade from "./facade.wgsl?raw";
 import shader from "../buildings.wgsl?raw";
 import generator from "./buildingGeneration.wgsl?raw";
 import { environmentShader, type RenderEnvironment } from "./environment";
@@ -10,7 +12,7 @@ const SCAN_GROUP_SIZE = 128;
 
 export async function createBuildingRenderer(
   device: GPUDevice,
-  format: GPUTextureFormat,
+  _format: GPUTextureFormat,
   cameraBuffer: GPUBuffer,
   buildings: readonly BuildingInstance[],
   environment: RenderEnvironment,
@@ -58,12 +60,13 @@ export async function createBuildingRenderer(
     const groupOffsets = buffer("Building scan block offsets", groups * 4, GPUBufferUsage.STORAGE);
     const vertexBuffer = buffer("GPU-generated building vertices", Math.max(VERTEX_BYTES, count * MAX_PARTS * 36 * VERTEX_BYTES),
       GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_SRC);
+    const primitiveBuffer = buffer("Building ray-tracing cuboids", Math.max(48, count * MAX_PARTS * 48), GPUBufferUsage.STORAGE);
     const drawArguments = buffer("GPU-generated building draw arguments", 16,
       GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC);
 
     const generationModule = await compileShader(device, "Procedural building generation", generator);
-    const resources = [params, lots, counts, offsets, sums, groupOffsets, vertexBuffer, drawArguments];
-    const entriesByPass = [[0, 2], [0, 2, 3, 4], [0, 4, 5, 7], [0, 1, 2, 3, 5, 6]];
+    const resources = [params, lots, counts, offsets, sums, groupOffsets, vertexBuffer, drawArguments, primitiveBuffer];
+    const entriesByPass = [[0, 2], [0, 2, 3, 4], [0, 4, 5, 7], [0, 1, 2, 3, 5, 6, 8]];
     const pipelines = await Promise.all(["classify", "scanLots", "scanGroups", "generate"].map(entryPoint =>
       device.createComputePipelineAsync({
         label: `Buildings: ${entryPoint}`, layout: "auto", compute: { module: generationModule, entryPoint },
@@ -83,7 +86,7 @@ export async function createBuildingRenderer(
     }
     device.queue.submit([encoder.finish()]);
 
-    const module = await compileShader(device, "Building facade and shadow shaders", environmentShader + shader);
+    const module = await compileShader(device, "Building facade and shadow shaders", environmentShader + surfaceShader + facade + shader);
     const vertexLayout: GPUVertexBufferLayout = {
       arrayStride: VERTEX_BYTES,
       attributes: [
@@ -95,21 +98,12 @@ export async function createBuildingRenderer(
     const pipeline = await device.createRenderPipelineAsync({
       label: "Procedural building facades", layout: "auto",
       vertex: { module, entryPoint: "vs", buffers: [vertexLayout] },
-      fragment: { module, entryPoint: "fs", targets: [{ format }] },
+      fragment: { module, entryPoint: "fs", targets: surfaceTargets },
       primitive: { topology: "triangle-list", cullMode: "back" },
       depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "greater" },
     });
-    const shadowPipeline = await device.createRenderPipelineAsync({
-      label: "Building shadow casters", layout: "auto",
-      vertex: { module, entryPoint: "shadowVS", buffers: [vertexLayout] },
-      primitive: { topology: "triangle-list", cullMode: "back" },
-      depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less", depthBias: 2, depthBiasSlopeScale: 2 },
-    });
     const group = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0), entries: environment.surfaceEntries(cameraBuffer),
-    });
-    const shadowGroup = device.createBindGroup({
-      layout: shadowPipeline.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: environment.buffer } }],
+      layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: cameraBuffer } }, { binding: 1, resource: { buffer: environment.buffer } }],
     });
     const validation = await device.popErrorScope();
     scopeOpen = false;
@@ -117,16 +111,12 @@ export async function createBuildingRenderer(
 
     return {
       vertexBuffer,
+      primitiveBuffer,
+      primitiveCapacity: count * MAX_PARTS,
       drawArguments,
       draw(pass: GPURenderPassEncoder) {
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        pass.setVertexBuffer(0, vertexBuffer);
-        pass.drawIndirect(drawArguments, 0);
-      },
-      drawShadow(pass: GPURenderPassEncoder) {
-        pass.setPipeline(shadowPipeline);
-        pass.setBindGroup(0, shadowGroup);
         pass.setVertexBuffer(0, vertexBuffer);
         pass.drawIndirect(drawArguments, 0);
       },

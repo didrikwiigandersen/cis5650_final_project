@@ -1,6 +1,7 @@
 import { samplePath } from "../city/geometry";
 import { buildVehicleRoadData } from "../vehicles/roadAdapter";
 import type { RoadGraph } from "../city/types";
+import { surfaceShader, surfaceTargets } from "./gbuffer";
 import shader from "./trafficSignals.wgsl?raw";
 import { packSignalState, signalShaderSource } from "../trafficForecast/signalControl";
 import type { ControlledSignalState } from "../trafficForecast/signalControl";
@@ -10,7 +11,7 @@ const CLOCK_BYTES = 16;
 /** Draw the end-of-frame signal snapshot used by vehicle admission. */
 export async function createTrafficSignalRenderer(
   device: GPUDevice,
-  format: GPUTextureFormat,
+  _format: GPUTextureFormat,
   cameraBuffer: GPUBuffer,
   graph: RoadGraph,
   laneWidth: number,
@@ -41,12 +42,12 @@ export async function createTrafficSignalRenderer(
     size: CLOCK_BYTES + signalLookupBytes,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
-  const module = device.createShaderModule({ label: "Traffic signal shader", code: signalShaderSource(shader, signalLookupBytes) });
+  const module = device.createShaderModule({ label: "Traffic signal shader", code: surfaceShader + signalShaderSource(shader, signalLookupBytes) });
   const pipeline = await device.createRenderPipelineAsync({
     label: "Traffic signals",
     layout: "auto",
     vertex: { module, entryPoint: "vs" },
-    fragment: { module, entryPoint: "fs", targets: [{ format }] },
+    fragment: { module, entryPoint: "fs", targets: surfaceTargets },
     primitive: { topology: "triangle-list" },
     depthStencil: {
       format: "depth32float",

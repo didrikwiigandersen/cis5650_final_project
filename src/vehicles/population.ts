@@ -157,33 +157,17 @@ export function createVehiclePopulation(
       admittedBuses++;
     }
   }
-  const logEvery = 1000;
-
-  function logPlacement(): void {
-    const placed = admittedBuses + admittedCars;
-
-    if (placed % logEvery === 0) {
-      console.log(`Placed ${placed}/${options.count} vehicles`);
-    }
-  }
-
   const busAttempts = Math.min(requestedBuses, typeCapacity(roadData, 1)) - admittedBuses;
   for (let index = 0; index < busAttempts; index++) {
     if (!addOne(1)) break;
     admittedBuses++;
-    logPlacement();
   }
 
   const carAttempts = Math.min(requestedCars, roadData.maximumPopulation) - admittedCars;
   for (let index = 0; index < carAttempts; index++) {
     if (!addOne(0)) break;
     admittedCars++;
-    logPlacement();
   }
-
-  console.log(
-    `Placement complete: ${admittedBuses + admittedCars}/${options.count} vehicles`,
-  );
 
   const states: VehicleInitialState[] = [];
   for (const segment of roadData.segments) {

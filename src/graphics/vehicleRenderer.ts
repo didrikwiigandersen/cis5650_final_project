@@ -1,15 +1,18 @@
-import { environmentShader, type RenderEnvironment } from "./environment";
+import type { RenderEnvironment } from "./environment";
+import { surfaceShader, surfaceTargets } from "./gbuffer";
+import shapes from "./vehicleShape.wgsl?raw";
 import { compileShader } from "./gpuShader";
 import shader from "../vehicles.wgsl?raw";
 
 export async function createVehicleRenderer(
   device: GPUDevice,
-  format: GPUTextureFormat,
+  _format: GPUTextureFormat,
   cameraBuffer: GPUBuffer,
   vehicleBuffer: GPUBuffer,
-  environment: RenderEnvironment,
+  _environment: RenderEnvironment,
+  previousVehicles: GPUBuffer,
 ) {
-  const module = await compileShader(device, "Lit vehicles", environmentShader + shader);
+  const module = await compileShader(device, "Lit vehicles", surfaceShader + shapes + shader);
   const pipeline = await device.createRenderPipelineAsync({
     layout: "auto",
     vertex: {
@@ -19,7 +22,7 @@ export async function createVehicleRenderer(
     fragment: {
       module,
       entryPoint: "fs",
-      targets: [{ format }],
+      targets: surfaceTargets,
     },
     primitive: { topology: "triangle-list" },
     depthStencil: {
@@ -32,7 +35,8 @@ export async function createVehicleRenderer(
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
     entries: [
-      ...environment.surfaceEntries(cameraBuffer),
+      { binding: 0, resource: { buffer: cameraBuffer } },
+      { binding: 5, resource: { buffer: previousVehicles } },
       { binding: 4, resource: { buffer: vehicleBuffer } },
     ],
   });

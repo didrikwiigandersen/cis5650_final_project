@@ -1,5 +1,4 @@
 @group(0) @binding(4) var skyOutput: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(5) var skyImage: texture_2d<f32>;
 @group(0) @binding(6) var skySampler: sampler;
 @group(0) @binding(7) var noiseOutput: texture_storage_3d<rgba8unorm, write>;
 @group(0) @binding(8) var cloudNoise: texture_3d<f32>;
@@ -70,7 +69,11 @@ fn atmosphericSky(direction: vec3f) -> vec3f {
   if (ground) { radiance += vec3f(0.18,0.23,0.15) * exp(-betaR * opticalR); }
   // Ambient fill approximates the multiple scattering omitted by this short integration.
   let ambient = mix(vec3f(0.48,0.62,0.80), vec3f(0.045,0.16,0.38), pow(max(direction.y,0.0),0.4));
-  return select(mix(ambient, radiance, 0.35), radiance, ground);
+  let daylight = select(mix(ambient, radiance, 0.35), radiance, ground);
+  let night = mix(vec3f(0.018,0.028,0.065),vec3f(0.002,0.006,0.022),max(0.0,direction.y));
+  let twilight = vec3f(0.28,0.065,0.018) * exp(-abs(direction.y)*10.0) * max(0.0,dot(direction.xz,normalize(environment.sun.xz)));
+  let dusk = smoothstep(0.008,0.08,environment.sun.w)*(1.0-smoothstep(0.08,0.8,environment.sun.w));
+  return mix(night,daylight,environment.sun.w)+twilight*dusk;
 }
 
 fn cloudDensity(position: vec3f) -> f32 {
@@ -112,7 +115,7 @@ fn renderSky(@builtin(global_invocation_id) id: vec3u) {
             sunDepth += cloudDensity(position + environment.sun.xyz * f32(j) * 110.0) * 110.0;
           }
           let sunlight = exp(-sunDepth * 0.012);
-          let scatter = vec3f(0.38,0.46,0.58) + vec3f(1.45,1.20,0.88) * sunlight;
+          let scatter = vec3f(0.012,0.019,0.04) + (vec3f(0.38,0.46,0.58) + vec3f(1.45,1.20,0.88) * sunlight) * environment.sun.w;
           let opacity = 1.0 - exp(-density * step * 0.009);
           light += transmittance * opacity * scatter;
           transmittance *= 1.0 - opacity;
@@ -125,16 +128,4 @@ fn renderSky(@builtin(global_invocation_id) id: vec3u) {
   }
   let history = textureSampleLevel(skyHistory, skySampler, uv, 0.0).rgb;
   textureStore(skyOutput, vec2i(id.xy), vec4f(mix(sky,history,environment.camera.w),1));
-}
-
-struct SkyVertex { @builtin(position) position: vec4f, @location(0) uv: vec2f }
-@vertex
-fn skyVS(@builtin(vertex_index) index: u32) -> SkyVertex {
-  let coordinates = array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
-  let p = coordinates[index];
-  return SkyVertex(vec4f(p,0.999999,1), vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5));
-}
-@fragment
-fn skyFS(input: SkyVertex) -> @location(0) vec4f {
-  return vec4f(displayColor(textureSample(skyImage, skySampler, input.uv).rgb),1);
 }

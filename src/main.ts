@@ -3,15 +3,21 @@ import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
 import { generateCity } from "./city/generateCity";
+import { samplePath } from "./city/geometry";
 import { generateBuildings } from "./city/generateBuildings";
 import { buildSignalCorridor, cityForecastJunctionIds, CORRIDOR_JUNCTION_IDS, hotspotRoadId } from "./trafficForecast/corridor";
-import { createEvaluationLayout, createEvaluationPopulation, evaluationCityConfig,
-  EVALUATION_BUS_FRACTION, EVALUATION_SCENARIOS } from "./trafficForecast/evaluation";
+import {
+  createEvaluationLayout, createEvaluationPopulation, evaluationCityConfig,
+  EVALUATION_BUS_FRACTION, EVALUATION_SCENARIOS
+} from "./trafficForecast/evaluation";
 import { buildCityVertices } from "./city/buildCityVertices";
 import { createEnvironment, environmentShader } from "./graphics/environment";
 import { compileShader } from "./graphics/gpuShader";
 import { createBuildingRenderer } from "./graphics/buildingRenderer";
 import { createVehicleRenderer } from "./graphics/vehicleRenderer";
+import { createNightRenderer, type LightingPreset } from "./graphics/nightRenderer";
+import { createStreetScene } from "./graphics/streetScene";
+import { surfaceShader, surfaceTargets } from "./graphics/gbuffer";
 import { createTrafficSignalRenderer } from "./graphics/trafficSignalRenderer";
 import { createVehicleSystem } from "./vehicles/vehicleSystem";
 import type { IntersectionScheduler } from "./vehicles/reservations";
@@ -41,7 +47,7 @@ async function main() {
 
   const query = new URLSearchParams(location.search);
   const profileScheduler = query.get("profile") === "1" && adapter.features.has("timestamp-query");
-  const device = await adapter.requestDevice({ requiredFeatures: profileScheduler ? ["timestamp-query"] : [] });
+  const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has("timestamp-query") ? ["timestamp-query"] : [] });
   startupDevice = device;
   const canvasContext = canvas.getContext("webgpu");
   if (!canvasContext) throw new Error("This browser could not create a WebGPU canvas.");
@@ -58,7 +64,7 @@ async function main() {
   const predictiveSignals = (evaluation || corridor || topology === "grid") && query.get("forecast") === "1";
   const neighborhoodGrid = !evaluation && topology === "grid" && (hotspot || query.has("forecast"));
 
-  const blocks = Number(query.get("blocks") ?? (neighborhoodGrid ? 8 : 64));
+  const blocks = Number(query.get("blocks") ?? (neighborhoodGrid ? 8 : 16));
   const config: CityConfig = evaluation ? evaluationCityConfig(topology === "district" ? "district" : "grid") : {
     blocksX: corridor ? 3 : blocks,
     blocksZ: corridor ? 2 : blocks,
@@ -71,7 +77,7 @@ async function main() {
   };
 
   const corridorGraph = corridor ? buildSignalCorridor(config.blockSpacing, config.laneWidth) : undefined;
-  const city = corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) } 
+  const city = corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) }
     : generateCity(config);
   const graph = city.roadGraph;
   const evaluationLayout = evaluation ? createEvaluationLayout(graph, config) : undefined;
@@ -95,7 +101,11 @@ async function main() {
   }
   const preloadQueueRoadId = hotspot && neighborhood ? hotspotRoadId(graph, neighborhood) : undefined;
   const buildings = city.buildings;
-  const positions = new Float32Array(buildCityVertices(graph, config));
+  const vehicleRoads = buildVehicleRoadData(graph, config.laneWidth);
+  const roadAttributes: number[] = [];
+  const positions = new Float32Array(buildCityVertices(graph, config, roadAttributes));
+  const roadCoordinates = device.createBuffer({ label: "Road surface coordinates", size: Math.max(16, roadAttributes.length * 4), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(roadCoordinates, 0, new Float32Array(roadAttributes));
 
   const vertices = device.createBuffer({
     size: positions.byteLength,
@@ -104,11 +114,11 @@ async function main() {
   device.queue.writeBuffer(vertices, 0, positions);
 
   const cameraBuffer = device.createBuffer({
-    size: 16 * Float32Array.BYTES_PER_ELEMENT,
+    size: 32 * Float32Array.BYTES_PER_ELEMENT,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
 
-  const environment = await createEnvironment(device, format, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
+  const environment = await createEnvironment(device, format, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing, vehicleRoads.guardDistance);
   const buildingsRenderer = await createBuildingRenderer(
     device,
     format,
@@ -122,8 +132,10 @@ async function main() {
 
   const initialOptions = evaluation
     ? { count: 0, seed: Number(query.get("seed") ?? 42), busFraction: EVALUATION_BUS_FRACTION }
-    : { count: Number(query.get("vehicles") ?? (corridor ? 30 : neighborhoodGrid ? 160 : 2000)),
-      seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100 };
+    : {
+      count: Number(query.get("vehicles") ?? (corridor ? 30 : neighborhoodGrid ? 160 : 2000)),
+      seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100
+    };
   countInput.value = String(initialOptions.count);
   busInput.value = String(initialOptions.busFraction * 100);
   seedInput.value = String(initialOptions.seed);
@@ -143,12 +155,10 @@ async function main() {
 
   const useConflictZones = scheduler !== "legacy" && query.get("conflictZones") === "1";
 
-  const maskTables = useConflictZones ? buildMovementMaskData(graph, buildVehicleRoadData(graph, config.laneWidth)) : undefined;
+  const maskTables = useConflictZones ? buildMovementMaskData(graph, vehicleRoads) : undefined;
 
-  // triple === always fries me
-  schedulerInfo.textContent = scheduler === "legacy" ? "Scheduler: single owner (baseline)" 
-                                        : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
-
+  schedulerInfo.textContent = scheduler === "legacy" ? "Scheduler: single owner (baseline)"
+    : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
 
   if (predictiveSignals) {
     schedulerInfo.textContent += corridor ? " · Predictive signals" : " · Downtown predictive signals";
@@ -168,8 +178,6 @@ async function main() {
   );
   let timingReadPending = false;
 
-
-  // view in app
   const zoneParam = query.get("showZones");
   const zoneGrid = zoneParam === null ? undefined : vehicles.conflictGrids[Number(zoneParam)];
 
@@ -181,18 +189,23 @@ async function main() {
   let zoneReadPending = false;
   let lastZoneTime: number | undefined;
 
+  const streets = await createStreetScene(device, cameraBuffer, graph);
+  const night = await createNightRenderer(device, format, buildingsRenderer, streets, vehicles.renderBuffer,
+    [config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing], vehicles.activeCount);
+
   const drawVehicles = await createVehicleRenderer(
     device,
     format,
     cameraBuffer,
     vehicles.renderBuffer,
     environment,
+    night.previousPoses,
   );
   const signals = await createTrafficSignalRenderer(
     device, format, cameraBuffer, graph, config.laneWidth, vehicles.signalLookupBytes,
   );
 
-  const module = await compileShader(device, "Lit city ground", environmentShader + shader);
+  const module = await compileShader(device, "Lit city ground", environmentShader + surfaceShader + shader);
   const pipeline = await device.createRenderPipelineAsync({
     layout: "auto",
     vertex: {
@@ -203,9 +216,10 @@ async function main() {
           arrayStride: 12,
           attributes: [{ shaderLocation: 0, offset: 0, format: "float32x3" }],
         },
+        { arrayStride: 16, attributes: [{ shaderLocation: 1, offset: 0, format: "float32x4" }] },
       ],
     },
-    fragment: { module, entryPoint: "fs", targets: [{ format }] },
+    fragment: { module, entryPoint: "fs", targets: surfaceTargets },
     primitive: { topology: "triangle-list" },
     depthStencil: {
       format: "depth32float",
@@ -215,22 +229,72 @@ async function main() {
   });
   const cameraBindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
-    entries: environment.surfaceEntries(cameraBuffer),
+    entries: [{ binding: 0, resource: { buffer: cameraBuffer } }, { binding: 1, resource: { buffer: environment.buffer } }],
   });
   const camera = new Camera(canvas, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
 
-  let depthTexture: GPUTexture | undefined;
+  const previousViewProjection = new Float32Array(16);
+  let cameraInitialized = false;
   let lastTime = performance.now();
   let animationFrame = 0;
   let stopped = false;
-  let paused = false;
+  let paused = query.get("paused") === "1";
   let lastClockUpdate = -1;
   let disposed = false;
   let pendingStep = false;
   let fpsWindowStart: number | undefined;
   let fpsFrameCount = 0;
   let framesInFlight = 0;
-  let shadowsInitialized = false;
+  const lightingPreset = document.querySelector<HTMLSelectElement>("#lighting-preset")!;
+  const lightingMode = document.querySelector<HTMLSelectElement>("#lighting-mode")!;
+  const lightSamples = document.querySelector<HTMLSelectElement>("#light-samples")!;
+  const lightingQuality = document.querySelector<HTMLSelectElement>("#lighting-quality")!;
+  const cameraPreset = document.querySelector<HTMLSelectElement>("#camera-preset")!;
+  const denoise = document.querySelector<HTMLInputElement>("#denoise")!;
+  const lightingInfo = document.querySelector<HTMLParagraphElement>("#lighting-timing")!;
+  lightingPreset.value = query.get("lighting") === "day" ? "day"
+    : query.get("lighting") === "night" ? "night" : "dusk";
+
+  function configureLighting() {
+    environment.setPreset(lightingPreset.value as LightingPreset);
+    night.configure({
+      preset: lightingPreset.value as LightingPreset,
+      mode: lightingMode.value === "ris" ? "ris" : lightingMode.value === "temporal" ? "temporal" : "restir",
+      candidates: Number(lightSamples.value),
+      scale: Number(lightingQuality.value),
+      denoise: denoise.checked,
+    });
+  }
+  for (const control of [lightingPreset, lightingMode, lightSamples, lightingQuality, denoise]) {
+    control.addEventListener("change", configureLighting);
+  }
+  configureLighting();
+
+  const centerX = config.blocksX * config.blockSpacing / 2;
+  const centerZ = config.blocksZ * config.blockSpacing / 2;
+  const centerJunction = graph.intersections.reduce((best, node) =>
+    Math.hypot(node.position[0] - centerX, node.position[1] - centerZ)
+      < Math.hypot(best.position[0] - centerX, best.position[1] - centerZ) ? node : best);
+  function setCamera() {
+    const [x, z] = centerJunction.position;
+    const approach = graph.segments.find(segment => segment.toNodeId === centerJunction.id);
+    const sample = approach ? samplePath(approach.path,
+      Math.max(0, approach.length - (cameraPreset.value === "street" ? 28 : 52))) : undefined;
+    const px = sample?.position[0] ?? x + 18;
+    const pz = sample?.position[1] ?? z + 24;
+    if (cameraPreset.value === "street") camera.lookAt([px, 7, pz], [x, 2, z]);
+    else if (cameraPreset.value === "intersection") camera.lookAt([px, 38, pz], [x, 3, z]);
+    else {
+      const extent = Math.max(config.blocksX, config.blocksZ) * config.blockSpacing;
+      camera.lookAt([centerX, extent * 0.4, centerZ + extent], [centerX, 0, centerZ]);
+    }
+    night.invalidate();
+    cameraInitialized = false;
+  }
+  cameraPreset.addEventListener("change", setCamera);
+  cameraPreset.value = query.get("camera") === "overview" ? "overview"
+    : query.get("camera") === "street" ? "street" : "intersection";
+  setCamera();
 
   function resetFps() {
     fpsWindowStart = undefined;
@@ -252,7 +316,9 @@ async function main() {
     environment.destroy();
     vehicles.destroy();
     signals.destroy();
-    depthTexture?.destroy();
+    night.destroy();
+    streets.destroy();
+    roadCoordinates.destroy();
     cameraBuffer.destroy();
     vertices.destroy();
     device.destroy();
@@ -272,30 +338,49 @@ async function main() {
   device.addEventListener("uncapturederror", (event) => fail(event.error));
   void device.lost.then((info) => fail(`GPU device lost: ${info.message || info.reason}`));
 
-  function resetPopulation(options: typeof initialOptions) {
-    lastZoneTime = undefined
+  function installPopulation(options: typeof initialOptions) {
     const preload = evaluationLayout && evaluation
       ? createEvaluationPopulation(evaluationLayout, evaluation, options.seed) : undefined;
-    if (preload) {
-      vehicles.debugReset(preload.states);
-      countInput.value = String(preload.states.length);
+    if (!preload) return vehicles.reset(options);
+    vehicles.debugReset(preload.states);
+    countInput.value = String(preload.states.length);
+    return {
+      admitted: preload.states.length, requested: preload.states.length,
+      buses: preload.buses, cars: preload.states.length - preload.buses,
+    };
+  }
+
+  let populationOptions = initialOptions;
+  async function resetPopulation(options: typeof initialOptions) {
+    resetButton.disabled = true;
+    const previousOptions = populationOptions;
+    try {
+      lastZoneTime = undefined;
+      const result = installPopulation(options);
+      delete status.dataset.forecastTick;
+      delete status.dataset.forecastLatencyMs;
+      delete status.dataset.forecastNeighborhoods;
+      night.invalidate();
+      pendingStep = false;
+      vehicles.setPaused(paused);
+      population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
+      status.dataset.error = "false";
+      status.textContent = result.admitted < result.requested
+        ? `${(result.requested - result.admitted).toLocaleString()} vehicles did not fit. Reduce the requested population or bus share.`
+        : "";
+      clock.textContent = `${paused ? "Paused" : "Simulation"}: 0.0 s`;
+      await night.reservePopulation(Math.max(1, result.admitted));
+      populationOptions = options;
+      lastTime = performance.now();
+      lastClockUpdate = -1;
+    } catch (error) {
+      const restored = installPopulation(previousOptions);
+      population.textContent = `Vehicles: ${restored.admitted.toLocaleString()} / ${restored.requested.toLocaleString()}\nCars: ${restored.cars.toLocaleString()}\nBuses: ${restored.buses.toLocaleString()}`;
+      night.invalidate();
+      throw error;
+    } finally {
+      resetButton.disabled = stopped;
     }
-    const result = preload ? {
-      admitted: preload.states.length, requested: preload.states.length, buses: preload.buses,
-      cars: preload.states.length - preload.buses,
-    } : vehicles.reset(options);
-    delete status.dataset.forecastTick;
-    delete status.dataset.forecastLatencyMs;
-    delete status.dataset.forecastNeighborhoods;
-    pendingStep = false;
-    vehicles.setPaused(paused);
-    population.textContent = `Vehicles: ${result.admitted.toLocaleString()} / ${result.requested.toLocaleString()}\nCars: ${result.cars.toLocaleString()}\nBuses: ${result.buses.toLocaleString()}`;
-    status.dataset.error = "false";
-    status.textContent = result.admitted < result.requested
-      ? `${(result.requested - result.admitted).toLocaleString()} vehicles did not fit. Reduce the requested population or bus share.`
-      : "";
-    lastTime = performance.now();
-    lastClockUpdate = -1;
   }
 
   controls.addEventListener("submit", (event) => {
@@ -311,7 +396,7 @@ async function main() {
       status.textContent = "Enter a nonnegative whole vehicle count, a bus percentage from 0 to 100, and a seed from 0 to 4294967295.";
       return;
     }
-      
+
     const topologyChanged = topologySelect.value !== initialTopology;
     if (topologyChanged || schedulerSelect.value !== scheduler || (!evaluation && seed !== config.seed)) {
       if (topologyChanged) {
@@ -321,6 +406,9 @@ async function main() {
           query.set("neighborhoods", "8");
         }
       }
+      query.set("paused", paused ? "1" : "0");
+      query.set("lighting", lightingPreset.value);
+      query.set("camera", cameraPreset.value);
       query.set("scheduler", schedulerSelect.value);
 
       query.set("topology", topologySelect.value);
@@ -331,7 +419,7 @@ async function main() {
       return;
     }
     try {
-      resetPopulation({ count, seed, busFraction: busPercent / 100 });
+      void resetPopulation({ count, seed, busFraction: busPercent / 100 }).catch(error => { status.dataset.error = "true"; status.textContent = String(error); });
     } catch (error) {
       status.dataset.error = "true";
       status.textContent = error instanceof Error ? error.message : String(error);
@@ -345,6 +433,7 @@ async function main() {
     pauseButton.setAttribute("aria-pressed", String(paused));
     lastTime = performance.now();
     lastClockUpdate = -1;
+    clock.textContent = `${paused ? "Paused" : "Simulation"}: ${vehicles.simulationTime.toFixed(1)} s`;
   });
 
   stepButton.addEventListener("click", () => {
@@ -356,14 +445,16 @@ async function main() {
     pendingStep = true;
     lastClockUpdate = -1;
   });
-  resetPopulation(initialOptions);
+  pauseButton.textContent = paused ? "Resume" : "Pause";
+  pauseButton.setAttribute("aria-pressed", String(paused));
+  await resetPopulation(initialOptions);
   resetButton.disabled = false;
   pauseButton.disabled = false;
   stepButton.disabled = false;
 
   function frame(now: number) {
     if (stopped) return;
-    if (framesInFlight >= 2) {
+    if (framesInFlight >= 2 || !night.ready) {
       animationFrame = requestAnimationFrame(frame);
       return;
     }
@@ -371,31 +462,20 @@ async function main() {
       const scale = Math.min(
         devicePixelRatio,
         device.limits.maxTextureDimension2D /
-          Math.max(canvas.clientWidth, canvas.clientHeight),
+        Math.max(canvas.clientWidth, canvas.clientHeight),
       );
       const width = Math.max(1, Math.round(canvas.clientWidth * scale));
       const height = Math.max(1, Math.round(canvas.clientHeight * scale));
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
 
-      if (
-        !depthTexture ||
-        depthTexture.width !== width ||
-        depthTexture.height !== height
-      ) {
-        depthTexture?.destroy();
-        depthTexture = device.createTexture({
-          size: [width, height],
-          format: "depth32float",
-          usage: GPUTextureUsage.RENDER_ATTACHMENT,
-        });
-      }
-
       const frameDt = Math.max(0, (now - lastTime) / 1000);
       const dt = Math.min(frameDt, 0.05);
       lastTime = now;
       const viewProjection = camera.viewProjection(width / height, dt);
+      if (!cameraInitialized) { previousViewProjection.set(viewProjection); cameraInitialized = true; }
       device.queue.writeBuffer(cameraBuffer, 0, viewProjection);
+      device.queue.writeBuffer(cameraBuffer, 64, previousViewProjection);
       environment.update(viewProjection, camera.eyePosition, now / 1000, width, height);
 
       const encoder = device.createCommandEncoder();
@@ -409,41 +489,22 @@ async function main() {
         lastClockUpdate = clockStep;
       }
       environment.encode(encoder);
-      if (!shadowsInitialized) {
-        const shadowPass = encoder.beginRenderPass({ label: "Sun shadows", colorAttachments: [],
-          depthStencilAttachment: { view: environment.shadowView, depthClearValue: 1,
-            depthLoadOp: "clear", depthStoreOp: "store" } });
-        buildingsRenderer.drawShadow(shadowPass);
-        shadowPass.end();
-        shadowsInitialized = true;
-      }
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: context.getCurrentTexture().createView(),
-            clearValue: [0.54, 0.76, 0.94, 1],
-            loadOp: "clear",
-            storeOp: "store",
-          },
-        ],
-        depthStencilAttachment: {
-          view: depthTexture.createView(),
-          depthClearValue: 0,
-          depthLoadOp: "clear",
-          depthStoreOp: "store",
-        },
-      });
-      environment.draw(pass);
+      const geometry = night.prepare(width, height, viewProjection, previousViewProjection, camera.eyePosition, vehicles.activeCount);
+      const pass = encoder.beginRenderPass({ label: "Deferred city surfaces", ...geometry });
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, cameraBindGroup);
       pass.setVertexBuffer(0, vertices);
+      pass.setVertexBuffer(1, roadCoordinates);
       pass.draw(positions.length / 3);
 
       buildingsRenderer.draw(pass);
       drawVehicles(pass, vehicles.activeCount);
       signals.draw(pass);
+      streets.draw(pass);
 
       pass.end();
+      night.encode(encoder, context.getCurrentTexture().createView(), environment.skyView, vehicles.activeCount, Math.round(vehicles.simulationTime * 60));
+      previousViewProjection.set(viewProjection);
       device.queue.submit([encoder.finish()]);
       void vehicles.finishForecastDecision()?.then(decision => {
         if (decision && !stopped) {
@@ -455,25 +516,23 @@ async function main() {
       framesInFlight++;
       void device.queue.onSubmittedWorkDone().then(() => { framesInFlight--; }).catch(error => { if (!stopped) fail(error); });
 
-
       if (paused && zoneGrid && zoneOutput && !zoneReadPending && lastZoneTime !== vehicles.simulationTime) {
         const junctionId = zoneGrid.junctionId;
         const output = zoneOutput;
         lastZoneTime = vehicles.simulationTime;
         zoneReadPending = true;
 
-        // Build UI representatinon for junction 4 which is the center junction in
-        // 2x2 block city
+        // Display reservations for the selected junction's conflict grid.
         void vehicles.debugReadback().then(snapshot => {
-            if (stopped) return;
-            const mask = snapshot.junctionReservations[junctionId].reservedMask;
-            const rows = Array.from({ length: 4 }, (_, row) =>
-              Array.from({ length: 4 }, (_, column) =>
-                (mask & (1 << (row * 4 + column))) !== 0 ? "■" : "·",
-              ).join(" "),
-            );
-            output.textContent = [`Junction ${junctionId} · ■ reserved`, ...rows].join("\n");
-          })
+          if (stopped) return;
+          const mask = snapshot.junctionReservations[junctionId].reservedMask;
+          const rows = Array.from({ length: 4 }, (_, row) =>
+            Array.from({ length: 4 }, (_, column) =>
+              (mask & (1 << (row * 4 + column))) !== 0 ? "■" : "·",
+            ).join(" "),
+          );
+          output.textContent = [`Junction ${junctionId} · ■ reserved`, ...rows].join("\n");
+        })
           .catch(error => { if (!stopped) fail(error); })
           .finally(() => { zoneReadPending = false; });
       }
@@ -487,6 +546,11 @@ async function main() {
         const elapsed = now - fpsWindowStart;
         if (elapsed >= 500) {
           fps.textContent = `FPS: ${Math.round(fpsFrameCount * 1000 / elapsed)}`;
+          const [renderWidth, renderHeight] = night.resolution;
+          const [nativeWidth, nativeHeight] = night.nativeResolution;
+          lightingInfo.textContent = night.timings.length ? `Shadow shading GPU: ${night.timings[2].toFixed(1)} ms · lights ${renderWidth}×${renderHeight}` : `Lighting: ${renderWidth}×${renderHeight}`;
+          lightingInfo.textContent += ` · image ${nativeWidth}×${nativeHeight}`;
+          lightingInfo.title = night.timings.map((time, i) => `${["Vehicle geometry emission", "RIS and temporal reuse", "Visibility and shading", "Temporal reconstruction"][i]}: ${time.toFixed(2)} ms`).join("\n");
           fpsWindowStart = now;
           fpsFrameCount = 0;
           if (profileScheduler && !timingReadPending) {

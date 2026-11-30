@@ -2,13 +2,7 @@ import type { BuildingInstance, CityConfig, RoadGraph, Vec2 } from "./types";
 import { pointSegmentDistance } from "./geometry";
 import { random } from "../utils/random";
 
-/**
- *  For every city block:
- * (1) decide whether it should contain a building
- * (2) if so, generate one with position, size, style
- * (3) Returns a list of generated building instances
- */
-
+/** Generates seeded building lots with clearance from streets and intersections. */
 export function generateBuildings(config: CityConfig, graph?: RoadGraph): BuildingInstance[] {
   const setback = 2; // gap between pavement and buildings
   const lotSize = config.blockSpacing - 2 * (config.laneWidth + setback);

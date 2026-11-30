@@ -103,7 +103,7 @@ function checkedBufferSize(
   if (physicalBytes > device.limits.maxBufferSize) {
     throw new RangeError(
       `${label} needs ${physicalBytes} bytes, exceeding maxBufferSize ` +
-        `${device.limits.maxBufferSize}.`,
+      `${device.limits.maxBufferSize}.`,
     );
   }
   if (
@@ -112,7 +112,7 @@ function checkedBufferSize(
   ) {
     throw new RangeError(
       `${label} needs ${physicalBytes} bytes, exceeding ` +
-        `maxStorageBufferBindingSize ${device.limits.maxStorageBufferBindingSize}.`,
+      `maxStorageBufferBindingSize ${device.limits.maxStorageBufferBindingSize}.`,
     );
   }
   return physicalBytes;
@@ -136,7 +136,7 @@ function writeWholeBuffer(
   if (data.byteLength > buffer.size) {
     throw new RangeError(
       `Upload of ${data.byteLength} bytes exceeds ${buffer.label || "GPU buffer"} ` +
-        `(${buffer.size} bytes).`,
+      `(${buffer.size} bytes).`,
     );
   }
   if (data.byteLength > 0) device.queue.writeBuffer(buffer, 0, data);
@@ -407,7 +407,7 @@ function normalizeDebugStates(
   if (inputs.length > capacity) {
     throw new RangeError(
       `debugReset received ${inputs.length} vehicles, but stable GPU capacity is ` +
-        `${capacity}.`,
+      `${capacity}.`,
     );
   }
 
@@ -449,7 +449,7 @@ function normalizeDebugStates(
     )) {
       throw new RangeError(
         `Vehicle ${id} has no valid connector from segment ${segmentId} to ` +
-          `${nextSegmentId}.`,
+        `${nextSegmentId}.`,
       );
     }
 
@@ -459,7 +459,7 @@ function normalizeDebugStates(
     if (input.s > maximumS + 1e-5) {
       throw new RangeError(
         `Vehicle ${id} s=${input.s} exceeds its ${input.phase === 0 ? "road" : "connector"} ` +
-          `length ${maximumS}.`,
+        `length ${maximumS}.`,
       );
     }
 
@@ -482,7 +482,7 @@ function normalizeDebugStates(
         input.phase === 1
           ? connector!.junctionId === ownedJunctionId
           : segment.fromNodeId === ownedJunctionId ||
-            segment.toNodeId === ownedJunctionId;
+          segment.toNodeId === ownedJunctionId;
       if (!routeTouchesOwner) {
         throw new RangeError(
           `Vehicle ${id}'s route does not touch owned junction ${ownedJunctionId}.`,
@@ -880,14 +880,18 @@ class GpuVehicleSystem implements VehicleSystem {
       const junctionReservations: JunctionReservationStats[] = [];
       for (let id = 0; id < activeCount; id++) {
         const base = ru[2] + id * RESERVATION_WORDS;
-        if (ru[base] !== INVALID_ID) reservations.push({ vehicleId: id, junctionId: ru[base],
+        if (ru[base] !== INVALID_ID) reservations.push({
+          vehicleId: id, junctionId: ru[base],
           connectorId: ru[base + 1], remainingMask: ru[base + 2], progress: rf[base + 4],
-          grantedTick: ru[base + 5], outgoingSegmentId: ru[base + 6] });
+          grantedTick: ru[base + 5], outgoingSegmentId: ru[base + 6]
+        });
       }
       for (let node = 0; node < this.junctionCount; node++) {
         const base = ru[3] + node * 8;
-        junctionReservations.push({ reservedMask: ru[base], activeReservations: ru[base + 1],
-          requests: ru[base + 2], grants: ru[base + 3], conflictRejections: ru[base + 4], entryRejections: ru[base + 5] });
+        junctionReservations.push({
+          reservedMask: ru[base], activeReservations: ru[base + 1],
+          requests: ru[base + 2], grants: ru[base + 3], conflictRejections: ru[base + 4], entryRejections: ru[base + 5]
+        });
       }
       return {
         tick: this.tick,
@@ -935,7 +939,7 @@ class GpuVehicleSystem implements VehicleSystem {
     simulationTime: number,
     previousConnectorIds: readonly (number | undefined)[] = [],
   ): void {
-    // Validate reservations BEFORE mutating any device buffers.
+    // Validate reservations before mutating GPU buffers.
     const reservationData = packReservations(this.roadData, this.capacity,
       this.execution.scheduler === "legacy" ? [] : states, this.execution.maskTables, previousConnectorIds);
     writeWholeBuffer(this.device, this.buffers.reservations, reservationData);
@@ -1005,12 +1009,14 @@ export async function createVehicleSystem(
   if (!["legacy", "bitmask", "per-zone"].includes(scheduler)) throw new RangeError("Unknown intersection scheduler.");
   if (scheduler === "legacy" && execution.maskTables) throw new RangeError("Legacy scheduling does not consume movement masks.");
   // Retain an immutable snapshot so later caller edits cannot diverge from uploaded GPU tables.
-  const settings = { ...execution, scheduler, maskTables: execution.maskTables && {
-    safetyMargin: execution.maskTables.safetyMargin,
-    grids: execution.maskTables.grids.map(grid => ({ ...grid })),
-    tables: execution.maskTables.tables.map(table => ({ ...table })),
-    masks: execution.maskTables.masks.slice(),
-  } };
+  const settings = {
+    ...execution, scheduler, maskTables: execution.maskTables && {
+      safetyMargin: execution.maskTables.safetyMargin,
+      grids: execution.maskTables.grids.map(grid => ({ ...grid })),
+      tables: execution.maskTables.tables.map(table => ({ ...table })),
+      masks: execution.maskTables.masks.slice(),
+    }
+  };
   const roadData = buildVehicleRoadData(graph, laneWidth);
   const maskData = packMovementMasks(settings.maskTables, roadData);
   const packed = packVehicleRoadData(roadData);
@@ -1172,12 +1178,16 @@ export async function createVehicleSystem(
     const spatial = createOwnedBuffer(device, owned, { label: "Vehicle spatial bins and local junction requests", size: checkedBufferSize(device, "Vehicle spatial index", (linkBase + 3 * capacity) * 4, true), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(spatial, 0, new Uint32Array([linkBase, capacity, connectorHeadBase, requestHeadBase]));
     writeWholeBuffer(device, points, packed.points);
-    const masks = createOwnedBuffer(device, owned, { label: "Movement remaining-zone tables",
+    const masks = createOwnedBuffer(device, owned, {
+      label: "Movement remaining-zone tables",
       size: checkedBufferSize(device, "Movement masks", maskData.byteLength, true),
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    const reservations = createOwnedBuffer(device, owned, { label: "Per-vehicle intersection reservations",
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+    });
+    const reservations = createOwnedBuffer(device, owned, {
+      label: "Per-vehicle intersection reservations",
       size: checkedBufferSize(device, "Intersection reservations", (4 + junctionCount + capacity * 8 + junctionCount * 8) * 4, true),
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+    });
     writeWholeBuffer(device, masks, maskData);
     const buffers: OwnedBuffers = {
       masks, reservations,

@@ -28,8 +28,10 @@ export function conflictZoneMask(row: number, column: number): number {
 /** Expanded body dimensions for conservative swept-footprint generation. */
 export function reservationFootprint(typeId: VehicleTypeId) {
   const profile = vehicleProfile(typeId);
-  return { length: profile.length + 2 * RESERVATION_SAFETY_MARGIN,
-    width: profile.width + 2 * RESERVATION_SAFETY_MARGIN };
+  return {
+    length: profile.length + 2 * RESERVATION_SAFETY_MARGIN,
+    width: profile.width + 2 * RESERVATION_SAFETY_MARGIN
+  };
 }
 
 /** Dense connector ID * 2 + vehicle class selects metadata. */
@@ -55,7 +57,7 @@ export interface MovementMaskData {
 export type IntersectionScheduler = "legacy" | "bitmask" | "per-zone";
 
 export interface VehicleExecutionOptions {
-  /** Default: bitmask, using whole-junction reservations until real tables arrive. */
+  /** Default: bitmask. Uses whole-junction reservations when mask tables are omitted. */
   readonly scheduler?: IntersectionScheduler;
   readonly maskTables?: MovementMaskData;
   /** Requires timestamp-query on the supplied device. */

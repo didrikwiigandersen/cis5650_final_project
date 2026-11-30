@@ -41,6 +41,18 @@
       #camera-help { position: fixed; bottom: 12px; left: 12px; margin: 0; padding: 6px 8px;
         color: #444; background: #fff; font-size: 11px; pointer-events: none; }
       #camera-help span { display: block; }
+      #controls { width: min(270px, calc(100vw - 24px)); max-height: calc(100vh - 90px); overflow-y: auto;
+        color: #e8edf4; background: rgba(12,20,33,.94); border: 1px solid #344358; border-radius: 10px;
+        box-shadow: 0 12px 40px #0005; backdrop-filter: blur(12px); }
+      #controls input, #controls select { color: #e8edf4; background: #18283c; border-color: #415069; }
+      #controls button { background: #263952; border-color: #4b5c71; color: #edf2fa; }
+      #controls button:hover:enabled { background: #354e6e; }
+      #metadata { color: #aab8cb; }
+      #render-controls { border: 0; border-top: 1px solid #344358; margin: 16px 0 0; padding: 12px 0 0; }
+      #render-controls legend { padding: 0 8px 0 0; color: #f0c58d; }
+      #denoise { width: auto; justify-self: end; accent-color: #edbf7d; }
+      #camera-help { color: #b9c9dc; background: #101c2be8; border-radius: 5px; }
+      #status[data-error=true] { color: #ff9b8c; }
     </style>
   </head>
   <body>
@@ -60,12 +72,23 @@
           <button id="step" type="button" disabled>Step</button>
         </div>
       </form>
+      <fieldset id="render-controls"><legend>City lighting</legend>
+        <div class="fields">
+          <label>Time<select id="lighting-preset"><option value="day">Day</option><option value="dusk" selected>Blue hour</option><option value="night">Night</option></select></label>
+          <label>Lighting<select id="lighting-mode"><option value="restir">ReSTIR</option><option value="temporal">Temporal reuse</option><option value="ris">Basic sampling</option></select></label>
+          <label>Sampling<select id="light-samples"><option value="8">Fast · 8</option><option value="16" selected>Balanced · 16</option><option value="32">Fine · 32</option></select></label>
+          <label>Lighting detail<select id="lighting-quality" title="Geometry and windows stay at native resolution. Auto adjusts only the lighting workload."><option value="0" selected>Auto</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+          <label>View<select id="camera-preset"><option value="intersection">Intersection</option><option value="street">Street</option><option value="overview">City overview</option></select></label>
+          <label>Smooth lighting<input id="denoise" type="checkbox" checked /></label>
+        </div>
+      </fieldset>
       <div id="metadata" aria-label="Simulation metadata">
         <p id="population" aria-live="polite">Preparing vehicles…</p>
         <p id="simulation-clock">Simulation: 0.0 s</p>
         <p id="fps-counter">FPS: —</p>
         <p id="scheduler-info"></p>
         <p id="scheduler-timing"></p>
+        <p id="lighting-timing"></p>
         <p id="status" role="status">Starting WebGPU…</p>
       </div>
     </aside>

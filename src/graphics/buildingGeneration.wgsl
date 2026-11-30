@@ -15,6 +15,8 @@ struct Vertex { position: vec4f, normal: vec4f, material: vec4f }
 @group(0) @binding(5) var<storage, read_write> blockOffsets: array<u32>;
 @group(0) @binding(6) var<storage, read_write> vertices: array<Vertex>;
 @group(0) @binding(7) var<storage, read_write> drawArguments: array<u32>;
+struct Primitive { center: vec4f, size: vec4f, material: vec4f }
+@group(0) @binding(8) var<storage, read_write> primitives: array<Primitive>;
 var<workgroup> scanValues: array<u32, 128>;
 
 fn hash(value: u32) -> u32 {
@@ -77,6 +79,7 @@ fn scanGroups(@builtin(local_invocation_index) local: u32) {
 }
 
 fn writeBox(start: u32, center: vec3f, size: vec3f, material: vec4f) {
+  primitives[start / 36u] = Primitive(vec4f(center,0),vec4f(size,0),material);
   let normals = array<vec3f, 6>(vec3f(1,0,0), vec3f(-1,0,0), vec3f(0,1,0), vec3f(0,-1,0), vec3f(0,0,1), vec3f(0,0,-1));
   let axes = array<vec3f, 6>(vec3f(0,0,-1), vec3f(0,0,1), vec3f(1,0,0), vec3f(1,0,0), vec3f(1,0,0), vec3f(-1,0,0));
   let corners = array<vec2f, 6>(vec2f(-1,-1), vec2f(1,-1), vec2f(1,1), vec2f(-1,-1), vec2f(1,1), vec2f(-1,1));

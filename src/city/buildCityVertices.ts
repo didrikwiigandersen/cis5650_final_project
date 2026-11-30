@@ -2,10 +2,11 @@ import { offsetPath, samplePath } from "./geometry";
 import type { CityConfig, RoadGraph, Vec2 } from "./types";
 
 // Road ribbons follow physical street polylines, including diagonal/curved streets.
-export function buildCityVertices(graph: RoadGraph, config: CityConfig): Float32Array<ArrayBuffer> {
+export function buildCityVertices(graph: RoadGraph, config: CityConfig, attributes: number[] = []): Float32Array<ArrayBuffer> {
   const positions: number[] = [];
-  function triangle(a: Vec2, b: Vec2, c: Vec2, y: number) {
+  function triangle(a: Vec2, b: Vec2, c: Vec2, y: number, uv: readonly (readonly number[])[] = []) {
     positions.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1]);
+    for (let i = 0; i < 3; i++) attributes.push(...(uv[i] ?? [0, 0, 0, 0]));
   }
   const xs = graph.intersections.map(n => n.position[0]);
   const zs = graph.intersections.map(n => n.position[1]);
@@ -18,9 +19,15 @@ export function buildCityVertices(graph: RoadGraph, config: CityConfig): Float32
     const halfWidth = street.laneWidth * (street.oneWay ? 0.5 : 1);
     const left = offsetPath(street.centerline, halfWidth);
     const right = offsetPath(street.centerline, -halfWidth);
+    let along = 0;
+    const length = street.centerline.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - street.centerline[i][0], p[1] - street.centerline[i][1]), 0);
     for (let i = 1; i < left.length; i++) {
-      triangle(left[i - 1], right[i - 1], left[i], 0.05);
-      triangle(left[i], right[i - 1], right[i], 0.05);
+      const next = along + Math.hypot(street.centerline[i][0] - street.centerline[i - 1][0], street.centerline[i][1] - street.centerline[i - 1][1]);
+      const la = [along, halfWidth, halfWidth, length], ra = [along, -halfWidth, halfWidth, length];
+      const lb = [next, halfWidth, halfWidth, length], rb = [next, -halfWidth, halfWidth, length];
+      triangle(left[i - 1], right[i - 1], left[i], 0.05, [la, ra, lb]);
+      triangle(left[i], right[i - 1], right[i], 0.05, [lb, ra, rb]);
+      along = next;
     }
   }
   // Junction aprons cover all explicit turning paths, independent of node degree.
