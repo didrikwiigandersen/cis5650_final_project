@@ -3,6 +3,11 @@
 export type Vec2 = readonly [x: number, z: number];
 export type Vec3 = readonly [number, number, number];
 
+export interface ParkGround {
+  readonly outline: readonly Vec2[];
+  readonly triangles: readonly number[];
+}
+
 // Input to city generation.
 export interface CityConfig {
   blocksX: number;

@@ -1,10 +1,12 @@
-import type { CityConfig } from "./city/types";
+import type { CityConfig, ParkGround, Vec2 } from "./city/types";
 import { Camera } from "./camera";
 import shader from "./plane.wgsl?raw";
 
+import { buildRoadGraph } from "./city/buildRoadGraph";
 import { generateCity } from "./city/generateCity";
 import { samplePath } from "./city/geometry";
 import { generateBuildings } from "./city/generateBuildings";
+import { generateImportedBuildings } from "./city/generateImportedBuildings";
 import { buildSignalCorridor, cityForecastJunctionIds, CORRIDOR_JUNCTION_IDS, hotspotRoadId } from "./trafficForecast/corridor";
 import {
   createEvaluationLayout, createEvaluationPopulation, evaluationCityConfig,
@@ -37,6 +39,11 @@ const population = document.querySelector<HTMLParagraphElement>("#population")!;
 const clock = document.querySelector<HTMLParagraphElement>("#simulation-clock")!;
 const fps = document.querySelector<HTMLParagraphElement>("#fps-counter")!;
 let startupDevice: GPUDevice | undefined;
+const NYC_DEFAULT_VEHICLES = { nyc: 60, "nyc-central-park": 1200 };
+
+function isNYCMap(topology: string | null): topology is keyof typeof NYC_DEFAULT_VEHICLES {
+  return topology === "nyc" || topology === "nyc-central-park";
+}
 
 async function main() {
   const adapter = await navigator.gpu?.requestAdapter();
@@ -57,30 +64,55 @@ async function main() {
 
   const layoutVariation = query.get("layoutVariation");
   const topology = query.get("topology");
-  const evaluation = EVALUATION_SCENARIOS.find(scenario => scenario === query.get("evaluation"));
-  if (query.has("evaluation") && !evaluation) throw new RangeError("Unknown traffic evaluation scenario.");
+  const nyc = isNYCMap(topology);
+  const centralPark = topology === "nyc-central-park";
+  const supportsEvaluation = !nyc || centralPark;
+  const evaluation = supportsEvaluation ? EVALUATION_SCENARIOS.find(scenario => scenario === query.get("evaluation")) : undefined;
+  if (supportsEvaluation && query.has("evaluation") && !evaluation) throw new RangeError("Unknown traffic evaluation scenario.");
   const corridor = !evaluation && topology === "corridor";
   const hotspot = !evaluation && topology === "grid" && query.get("scenario") === "hotspot";
-  const predictiveSignals = (evaluation || corridor || topology === "grid") && query.get("forecast") === "1";
+  const predictiveSignals = (evaluation || corridor || topology === "grid" || centralPark) && query.get("forecast") === "1";
   const neighborhoodGrid = !evaluation && topology === "grid" && (hotspot || query.has("forecast"));
 
+  const nycNetwork = centralPark ? (await import("../road_data/nyc_central_park.network.json")).default
+    : nyc ? (await import("../road_data/nyc_upper_east_side.network.json")).default : undefined;
+  const nycGraph = nycNetwork ? buildRoadGraph({
+    laneWidth: nycNetwork.laneWidth,
+    nodes: nycNetwork.nodes.map(({ position: [x, z] }) => ({ position: [x, z] })),
+    streets: nycNetwork.streets.map(({ centerline, ...street }) => ({
+      ...street,
+      centerline: centerline.map<Vec2>(([x, z]) => [x, z]),
+    })),
+  }) : undefined;
+  const park: ParkGround | undefined = nycNetwork && "park" in nycNetwork ? {
+    outline: nycNetwork.park.outline.map<Vec2>(([x, z]) => [x, z]),
+    triangles: nycNetwork.park.triangles,
+  } : undefined;
+  const nycPoints = nycGraph && [...nycGraph.streets.flatMap(street => street.centerline), ...(park?.outline ?? [])];
+  const nycBounds = nycPoints && {
+    minX: Math.min(...nycPoints.map(([x]) => x)),
+    minZ: Math.min(...nycPoints.map(([, z]) => z)),
+    maxX: Math.max(...nycPoints.map(([x]) => x)),
+    maxZ: Math.max(...nycPoints.map(([, z]) => z)),
+  };
   const blocks = Number(query.get("blocks") ?? (neighborhoodGrid ? 8 : 16));
-  const config: CityConfig = evaluation ? evaluationCityConfig(topology === "district" ? "district" : "grid") : {
-    blocksX: corridor ? 3 : blocks,
-    blocksZ: corridor ? 2 : blocks,
-    blockSpacing: 65,
+  const blockSpacing = 65;
+  const config: CityConfig = evaluation && !nyc ? evaluationCityConfig(topology === "district" ? "district" : "grid") : {
+    blocksX: nycBounds ? Math.ceil(nycBounds.maxX / blockSpacing) : corridor ? 3 : blocks,
+    blocksZ: nycBounds ? Math.ceil(nycBounds.maxZ / blockSpacing) : corridor ? 2 : blocks,
+    blockSpacing,
     topology: topology === "grid" ? "grid" : "district",
     layoutVariation: layoutVariation === null ? undefined : Number(layoutVariation),
-    laneWidth: 3.5,
+    laneWidth: nycNetwork?.laneWidth ?? 3.5,
     buildingDensity: 0.75,
     seed: Number(query.get("seed") ?? 12345),
   };
 
   const corridorGraph = corridor ? buildSignalCorridor(config.blockSpacing, config.laneWidth) : undefined;
-  const city = corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) }
-    : generateCity(config);
+  const city = nycGraph ? { roadGraph: nycGraph, buildings: generateImportedBuildings(config, nycGraph, park?.outline) }
+    : corridorGraph ? { roadGraph: corridorGraph, buildings: generateBuildings(config, corridorGraph) } : generateCity(config);
   const graph = city.roadGraph;
-  const evaluationLayout = evaluation ? createEvaluationLayout(graph, config) : undefined;
+  const evaluationLayout = evaluation || (centralPark && predictiveSignals) ? createEvaluationLayout(graph, config) : undefined;
   const neighborhood = neighborhoodGrid ? cityForecastJunctionIds(graph, blocks, blocks) : undefined;
   const controlledJunctionIds = corridor ? CORRIDOR_JUNCTION_IDS : undefined;
   const predictiveNeighborhoods: (readonly number[])[] = [];
@@ -103,7 +135,7 @@ async function main() {
   const buildings = city.buildings;
   const vehicleRoads = buildVehicleRoadData(graph, config.laneWidth);
   const roadAttributes: number[] = [];
-  const positions = new Float32Array(buildCityVertices(graph, config, roadAttributes));
+  const positions = new Float32Array(buildCityVertices(graph, config, roadAttributes, park));
   const roadCoordinates = device.createBuffer({ label: "Road surface coordinates", size: Math.max(16, roadAttributes.length * 4), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(roadCoordinates, 0, new Float32Array(roadAttributes));
 
@@ -133,7 +165,7 @@ async function main() {
   const initialOptions = evaluation
     ? { count: 0, seed: Number(query.get("seed") ?? 42), busFraction: EVALUATION_BUS_FRACTION }
     : {
-      count: Number(query.get("vehicles") ?? (corridor ? 30 : neighborhoodGrid ? 160 : 2000)),
+      count: Number(query.get("vehicles") ?? (nyc ? NYC_DEFAULT_VEHICLES[topology] : corridor ? 30 : neighborhoodGrid ? 160 : 2000)),
       seed: Number(query.get("seed") ?? 12345), busFraction: Number(query.get("buses") ?? 10) / 100
     };
   countInput.value = String(initialOptions.count);
@@ -144,7 +176,8 @@ async function main() {
     busInput.disabled = true;
   }
   const topologySelect = document.querySelector<HTMLSelectElement>("#topology")!;
-  topologySelect.value = corridor ? "corridor" : config.topology!;
+  topologySelect.value = nyc ? topology : corridor ? "corridor" : config.topology!;
+  document.querySelector<HTMLElement>("#map-attribution")!.hidden = !nyc;
   const initialTopology = topologySelect.value;
   const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
   const scheduler: IntersectionScheduler = query.get("scheduler") === "legacy" ? "legacy"
@@ -161,7 +194,7 @@ async function main() {
     : `Scheduler: ${scheduler} · ${maskTables ? "progressive conflict zones" : "whole-junction fallback"}`;
 
   if (predictiveSignals) {
-    schedulerInfo.textContent += corridor ? " · Predictive signals" : " · Downtown predictive signals";
+    schedulerInfo.textContent += corridor || centralPark ? " · Predictive signals" : " · Downtown predictive signals";
     if (predictiveNeighborhoods.length > 1) schedulerInfo.textContent += ` · ${predictiveNeighborhoods.length} neighborhoods`;
   }
   if (hotspot || evaluation === "hotspot") schedulerInfo.textContent += " · Preloaded hotspot";
@@ -231,7 +264,10 @@ async function main() {
     layout: pipeline.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: cameraBuffer } }, { binding: 1, resource: { buffer: environment.buffer } }],
   });
-  const camera = new Camera(canvas, config.blocksX * config.blockSpacing, config.blocksZ * config.blockSpacing);
+  const { minX, minZ, maxX, maxZ } = nycBounds ?? {
+    minX: 0, minZ: 0, maxX: config.blocksX * config.blockSpacing, maxZ: config.blocksZ * config.blockSpacing,
+  };
+  const camera = new Camera(canvas, maxX - minX, maxZ - minZ);
 
   const previousViewProjection = new Float32Array(16);
   let cameraInitialized = false;
@@ -270,8 +306,8 @@ async function main() {
   }
   configureLighting();
 
-  const centerX = config.blocksX * config.blockSpacing / 2;
-  const centerZ = config.blocksZ * config.blockSpacing / 2;
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
   const centerJunction = graph.intersections.reduce((best, node) =>
     Math.hypot(node.position[0] - centerX, node.position[1] - centerZ)
       < Math.hypot(best.position[0] - centerX, best.position[1] - centerZ) ? node : best);
@@ -285,15 +321,18 @@ async function main() {
     if (cameraPreset.value === "street") camera.lookAt([px, 7, pz], [x, 2, z]);
     else if (cameraPreset.value === "intersection") camera.lookAt([px, 38, pz], [x, 3, z]);
     else {
-      const extent = Math.max(config.blocksX, config.blocksZ) * config.blockSpacing;
-      camera.lookAt([centerX, extent * 0.4, centerZ + extent], [centerX, 0, centerZ]);
+      const extent = Math.max(maxX - minX, maxZ - minZ);
+      const height = centralPark ? extent * 1.1 : extent * 0.4;
+      const offset = centralPark ? extent * 0.2 : extent;
+      camera.lookAt([centerX, height, centerZ + offset], [centerX, 0, centerZ]);
     }
     night.invalidate();
     cameraInitialized = false;
   }
   cameraPreset.addEventListener("change", setCamera);
-  cameraPreset.value = query.get("camera") === "overview" ? "overview"
-    : query.get("camera") === "street" ? "street" : "intersection";
+  const view = query.get("camera");
+  cameraPreset.value = view === "overview" || view === "street" || view === "intersection"
+    ? view : nyc ? "overview" : "intersection";
   setCamera();
 
   function resetFps() {
@@ -383,6 +422,8 @@ async function main() {
     }
   }
 
+  topologySelect.addEventListener("change", () => controls.requestSubmit());
+
   controls.addEventListener("submit", (event) => {
     event.preventDefault();
     if (stopped) return;
@@ -397,22 +438,25 @@ async function main() {
       return;
     }
 
-    const topologyChanged = topologySelect.value !== initialTopology;
+    const nextTopology = topologySelect.value;
+    const topologyChanged = nextTopology !== initialTopology;
+    const enteringNYC = topologyChanged && isNYCMap(nextTopology);
     if (topologyChanged || schedulerSelect.value !== scheduler || (!evaluation && seed !== config.seed)) {
       if (topologyChanged) {
         query.delete("layoutVariation");
-        if (evaluation && topologySelect.value === "corridor") query.delete("evaluation");
-        else if (evaluation && topologySelect.value === "district" && query.get("neighborhoods") === "16") {
+        if (enteringNYC || nextTopology === "corridor") query.delete("evaluation");
+        else if (evaluation && nextTopology === "district" && query.get("neighborhoods") === "16") {
           query.set("neighborhoods", "8");
         }
       }
       query.set("paused", paused ? "1" : "0");
       query.set("lighting", lightingPreset.value);
-      query.set("camera", cameraPreset.value);
+      query.set("camera", enteringNYC ? "overview" : cameraPreset.value);
       query.set("scheduler", schedulerSelect.value);
 
-      query.set("topology", topologySelect.value);
-      query.set("vehicles", String(count));
+      query.set("topology", nextTopology);
+      query.set("vehicles", String(enteringNYC && (evaluation || count === populationOptions.count)
+        ? NYC_DEFAULT_VEHICLES[nextTopology] : count));
       query.set("seed", String(seed));
       query.set("buses", String(busPercent));
       location.search = query.toString();
