@@ -1,8 +1,10 @@
 import { offsetPath, samplePath } from "./geometry";
-import type { CityConfig, RoadGraph, Vec2 } from "./types";
+import type { CityConfig, ParkGround, RoadGraph, Vec2 } from "./types";
 
 // Road ribbons follow physical street polylines, including diagonal/curved streets.
-export function buildCityVertices(graph: RoadGraph, config: CityConfig, attributes: number[] = []): Float32Array<ArrayBuffer> {
+export function buildCityVertices(
+  graph: RoadGraph, config: CityConfig, attributes: number[] = [], park?: ParkGround,
+): Float32Array<ArrayBuffer> {
   const positions: number[] = [];
   function triangle(a: Vec2, b: Vec2, c: Vec2, y: number, uv: readonly (readonly number[])[] = []) {
     positions.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1]);
@@ -15,6 +17,16 @@ export function buildCityVertices(graph: RoadGraph, config: CityConfig, attribut
   const b: Vec2 = [Math.max(...xs) + margin, Math.max(...zs) + margin];
   triangle(a, [a[0], b[1]], b, 0);
   triangle(a, b, [b[0], a[1]], 0);
+
+  // handle nyc central park
+  if (park) {
+    const parkVertexAttributes = [0, 0, 0, -1];
+    const attributes = [parkVertexAttributes, parkVertexAttributes, parkVertexAttributes];
+    for (let i = 0; i < park.triangles.length; i += 3) {
+      const [a, b, c] = park.triangles.slice(i, i + 3);
+      triangle(park.outline[a], park.outline[b], park.outline[c], 0.02, attributes);
+    }
+  }
   for (const street of graph.streets) {
     const halfWidth = street.laneWidth * (street.oneWay ? 0.5 : 1);
     const left = offsetPath(street.centerline, halfWidth);

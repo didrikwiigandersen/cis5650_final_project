@@ -17,7 +17,8 @@ struct VertexOutput {
   var albedo = vec3f(0.13,0.145,0.14);
   var roughness = 0.95;
   let roadAA = max(fwidth(input.road.y),0.025);
-  if (input.world.y > 0.075) { albedo = vec3f(0.65,0.63,0.46); }
+  if (input.road.w < 0.0) { albedo = vec3f(0.08,0.22,0.09); }
+  else if (input.world.y > 0.075) { albedo = vec3f(0.65,0.63,0.46); }
   else if (input.world.y > 0.0) {
     albedo = vec3f(0.055,0.066,0.08); roughness = 0.68;
     let along = input.road.x; let across = input.road.y; let halfWidth = input.road.z;

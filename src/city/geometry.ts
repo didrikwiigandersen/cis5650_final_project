@@ -57,6 +57,16 @@ export function pointSegmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
 }
 
+export function pointInPolygon([x, z]: Vec2, polygon: readonly Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, previous = polygon.length - 1; i < polygon.length; previous = i++) {
+    const [ax, az] = polygon[previous];
+    const [bx, bz] = polygon[i];
+    if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) inside = !inside;
+  }
+  return inside;
+}
+
 export function segmentsIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const epsilon = 1e-6;
   if (Math.max(a[0], b[0]) + epsilon < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) + epsilon < Math.min(a[0], b[0]) ||

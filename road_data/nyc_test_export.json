@@ -1,0 +1,4317 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-05T22:19:06Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 42428010,
+      "lat": 40.7675409,
+      "lon": -73.9532494,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42428012,
+      "lat": 40.7681722,
+      "lon": -73.9527922,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42428013,
+      "lat": 40.768811,
+      "lon": -73.9523297,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42428014,
+      "lat": 40.7694509,
+      "lon": -73.9518664,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42428015,
+      "lat": 40.770088,
+      "lon": -73.951405,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42428016,
+      "lat": 40.7707171,
+      "lon": -73.950941,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42430056,
+      "lat": 40.7730236,
+      "lon": -73.9623161,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42430060,
+      "lat": 40.7723765,
+      "lon": -73.9607791,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42430063,
+      "lat": 40.7717042,
+      "lon": -73.9591761,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42430068,
+      "lat": 40.7707623,
+      "lon": -73.9569342,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42430075,
+      "lat": 40.7697673,
+      "lon": -73.9545657,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436486,
+      "lat": 40.769747,
+      "lon": -73.9606044,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436489,
+      "lat": 40.7688122,
+      "lon": -73.9583845,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436492,
+      "lat": 40.7678043,
+      "lon": -73.9559988,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436911,
+      "lat": 40.7763096,
+      "lon": -73.9642177,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436913,
+      "lat": 40.7756416,
+      "lon": -73.9626345,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436914,
+      "lat": 40.7749247,
+      "lon": -73.9609303,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436917,
+      "lat": 40.7742796,
+      "lon": -73.9593972,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436919,
+      "lat": 40.7736031,
+      "lon": -73.9578018,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436921,
+      "lat": 40.7726645,
+      "lon": -73.9555742,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42436922,
+      "lat": 40.7716529,
+      "lon": -73.9531803,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42438800,
+      "lat": 40.770434,
+      "lon": -73.9601029,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42438802,
+      "lat": 40.7694904,
+      "lon": -73.9578623,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42438805,
+      "lat": 40.7684851,
+      "lon": -73.9555018,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439553,
+      "lat": 40.7737745,
+      "lon": -73.9660692,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439556,
+      "lat": 40.7731008,
+      "lon": -73.9644727,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439557,
+      "lat": 40.7723869,
+      "lon": -73.9627807,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439559,
+      "lat": 40.7717414,
+      "lon": -73.9612509,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439561,
+      "lat": 40.7710664,
+      "lon": -73.9596511,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439563,
+      "lat": 40.7701167,
+      "lon": -73.9574004,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42439567,
+      "lat": 40.7691198,
+      "lon": -73.9550385,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42443009,
+      "lat": 40.7681385,
+      "lon": -73.9588757,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42443020,
+      "lat": 40.7714057,
+      "lon": -73.956491,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42443024,
+      "lat": 40.7720395,
+      "lon": -73.9560266,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42443027,
+      "lat": 40.7733539,
+      "lon": -73.9550691,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42445236,
+      "lat": 40.7690777,
+      "lon": -73.9611072,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42445247,
+      "lat": 40.7671313,
+      "lon": -73.9564821,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446013,
+      "lat": 40.7743793,
+      "lon": -73.9635603,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446016,
+      "lat": 40.7750204,
+      "lon": -73.9630908,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446455,
+      "lat": 40.7756852,
+      "lon": -73.9646737,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446461,
+      "lat": 40.7743023,
+      "lon": -73.9613859,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446466,
+      "lat": 40.7736555,
+      "lon": -73.9598542,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446472,
+      "lat": 40.7729798,
+      "lon": -73.9582574,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42446478,
+      "lat": 40.7710306,
+      "lon": -73.9536338,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42447084,
+      "lat": 40.7730155,
+      "lon": -73.9603206,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42450009,
+      "lat": 40.7723386,
+      "lon": -73.9587132,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42454679,
+      "lat": 40.7750439,
+      "lon": -73.9651421,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42454691,
+      "lat": 40.7736608,
+      "lon": -73.9618549,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42454701,
+      "lat": 40.7703906,
+      "lon": -73.9541098,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 42456060,
+      "lat": 40.7723435,
+      "lon": -73.9526796,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 596776041,
+      "lat": 40.773735,
+      "lon": -73.9620329,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 596776046,
+      "lat": 40.7730994,
+      "lon": -73.9624991,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 596776052,
+      "lat": 40.7743785,
+      "lon": -73.9615646,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 596776078,
+      "lat": 40.7749989,
+      "lon": -73.961107,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 596788016,
+      "lat": 40.7724621,
+      "lon": -73.9629588,
+      "tags": {
+        "highway": "traffic_signals"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3382948111,
+      "lat": 40.7695431,
+      "lon": -73.9579996,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587897,
+      "lat": 40.7698452,
+      "lon": -73.9605326,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587900,
+      "lat": 40.7696884,
+      "lon": -73.9604655,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587901,
+      "lat": 40.7688575,
+      "lon": -73.9584982,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587902,
+      "lat": 40.7687265,
+      "lon": -73.9584447,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587903,
+      "lat": 40.7689035,
+      "lon": -73.9583183,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587904,
+      "lat": 40.7687509,
+      "lon": -73.9582391,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587905,
+      "lat": 40.7678628,
+      "lon": -73.9561353,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 3562587908,
+      "lat": 40.7679045,
+      "lon": -73.9559256,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4215940677,
+      "lat": 40.7683261,
+      "lon": -73.9556179
+    },
+    {
+      "type": "node",
+      "id": 4215940678,
+      "lat": 40.7689433,
+      "lon": -73.9551673
+    },
+    {
+      "type": "node",
+      "id": 4215940679,
+      "lat": 40.7695971,
+      "lon": -73.95469
+    },
+    {
+      "type": "node",
+      "id": 4215940680,
+      "lat": 40.7701493,
+      "lon": -73.9542869,
+      "tags": {
+        "bus": "yes",
+        "name": "1st Avenue & East 75th Street",
+        "public_transport": "stop_position",
+        "ref": "401710"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4215940681,
+      "lat": 40.7708738,
+      "lon": -73.9537498
+    },
+    {
+      "type": "node",
+      "id": 4215940682,
+      "lat": 40.7714793,
+      "lon": -73.9533097
+    },
+    {
+      "type": "node",
+      "id": 4215940683,
+      "lat": 40.7718882,
+      "lon": -73.9530102
+    },
+    {
+      "type": "node",
+      "id": 6139477299,
+      "lat": 40.7730319,
+      "lon": -73.9553019,
+      "tags": {
+        "bus": "yes",
+        "name": "2 Av/E 78 St",
+        "public_transport": "stop_position",
+        "ref": "401756"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6176390171,
+      "lat": 40.7707255,
+      "lon": -73.9568466
+    },
+    {
+      "type": "node",
+      "id": 6176390181,
+      "lat": 40.7687653,
+      "lon": -73.9582755
+    },
+    {
+      "type": "node",
+      "id": 6176390286,
+      "lat": 40.7726218,
+      "lon": -73.9554681
+    },
+    {
+      "type": "node",
+      "id": 6176390287,
+      "lat": 40.7713621,
+      "lon": -73.9563899
+    },
+    {
+      "type": "node",
+      "id": 6263083535,
+      "lat": 40.7678476,
+      "lon": -73.9561016
+    },
+    {
+      "type": "node",
+      "id": 6263083538,
+      "lat": 40.7698107,
+      "lon": -73.9546689
+    },
+    {
+      "type": "node",
+      "id": 6670244829,
+      "lat": 40.7676038,
+      "lon": -73.9532038,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6670244830,
+      "lat": 40.7675944,
+      "lon": -73.9533769,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909661,
+      "lat": 40.7716023,
+      "lon": -73.9532195,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909662,
+      "lat": 40.7715957,
+      "lon": -73.9530454,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909663,
+      "lat": 40.7717165,
+      "lon": -73.9531328,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909664,
+      "lat": 40.771713,
+      "lon": -73.953324,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909665,
+      "lat": 40.7710837,
+      "lon": -73.9535948,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909666,
+      "lat": 40.7709737,
+      "lon": -73.9535023,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909668,
+      "lat": 40.7710905,
+      "lon": -73.9537734,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909669,
+      "lat": 40.7704475,
+      "lon": -73.9542493,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909670,
+      "lat": 40.7704468,
+      "lon": -73.9540701,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909671,
+      "lat": 40.7703351,
+      "lon": -73.9539756,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909672,
+      "lat": 40.7703379,
+      "lon": -73.9541493,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909673,
+      "lat": 40.7697016,
+      "lon": -73.9546137,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909674,
+      "lat": 40.7697095,
+      "lon": -73.9544282,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909675,
+      "lat": 40.7698184,
+      "lon": -73.9545285,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909676,
+      "lat": 40.7698264,
+      "lon": -73.9547063,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909677,
+      "lat": 40.7690619,
+      "lon": -73.9549007,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909678,
+      "lat": 40.7691866,
+      "lon": -73.9549897,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "yes",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_calming": "island",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909679,
+      "lat": 40.7691791,
+      "lon": -73.9551783,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689909680,
+      "lat": 40.7690639,
+      "lon": -73.9550793,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "yes",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_calming": "island",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923792,
+      "lat": 40.7707647,
+      "lon": -73.9510628,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923795,
+      "lat": 40.7701384,
+      "lon": -73.9515195,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923797,
+      "lat": 40.7700282,
+      "lon": -73.9514483,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923813,
+      "lat": 40.7695002,
+      "lon": -73.9519819,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923815,
+      "lat": 40.7693935,
+      "lon": -73.9519079,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923816,
+      "lat": 40.7694999,
+      "lon": -73.9518309,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923817,
+      "lat": 40.7688709,
+      "lon": -73.9522863,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923819,
+      "lat": 40.7687512,
+      "lon": -73.952373,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923820,
+      "lat": 40.7688619,
+      "lon": -73.9524491,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923821,
+      "lat": 40.7681203,
+      "lon": -73.9528298,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "no",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923822,
+      "lat": 40.7682247,
+      "lon": -73.9529165,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6689923823,
+      "lat": 40.7682314,
+      "lon": -73.9527494,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6691104526,
+      "lat": 40.7724041,
+      "lon": -73.9528255,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 6691104527,
+      "lat": 40.7722494,
+      "lon": -73.9527492,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7094731933,
+      "lat": 40.7750101,
+      "lon": -73.9650609,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7094731938,
+      "lat": 40.7762753,
+      "lon": -73.9641368,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7094731948,
+      "lat": 40.7756509,
+      "lon": -73.9645923,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7136749255,
+      "lat": 40.7679704,
+      "lon": -73.9529384
+    },
+    {
+      "type": "node",
+      "id": 7136749260,
+      "lat": 40.7677545,
+      "lon": -73.9530947
+    },
+    {
+      "type": "node",
+      "id": 7136790817,
+      "lat": 40.7685431,
+      "lon": -73.9556359,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7136790818,
+      "lat": 40.7684308,
+      "lon": -73.9555414,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7136790827,
+      "lat": 40.7685484,
+      "lon": -73.9554556,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7136790838,
+      "lat": 40.7684263,
+      "lon": -73.9553665,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7785624657,
+      "lat": 40.7737386,
+      "lon": -73.9659841,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7942955450,
+      "lat": 40.7704998,
+      "lon": -73.9571237,
+      "tags": {
+        "bus": "yes",
+        "name": "2 Av/E 75 St",
+        "public_transport": "stop_position"
+      }
+    },
+    {
+      "type": "node",
+      "id": 7946184228,
+      "lat": 40.7684933,
+      "lon": -73.958618,
+      "tags": {
+        "bus": "yes",
+        "name": "2 Av/E 72 St",
+        "public_transport": "stop_position"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715756,
+      "lat": 40.7708183,
+      "lon": -73.9570675,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715763,
+      "lat": 40.7719769,
+      "lon": -73.9558798,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715767,
+      "lat": 40.7726029,
+      "lon": -73.9554236,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715773,
+      "lat": 40.7727094,
+      "lon": -73.9556834,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715776,
+      "lat": 40.7714515,
+      "lon": -73.956604,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715777,
+      "lat": 40.7694395,
+      "lon": -73.9577356,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715778,
+      "lat": 40.7720845,
+      "lon": -73.9561304,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715785,
+      "lat": 40.7713419,
+      "lon": -73.9563425,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715786,
+      "lat": 40.7700666,
+      "lon": -73.9572817,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715787,
+      "lat": 40.770175,
+      "lon": -73.9575385,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250715792,
+      "lat": 40.7707101,
+      "lon": -73.9568088,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780925,
+      "lat": 40.7700633,
+      "lon": -73.9574397,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780927,
+      "lat": 40.7701761,
+      "lon": -73.9573574,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780930,
+      "lat": 40.7714587,
+      "lon": -73.9564521,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780931,
+      "lat": 40.7713484,
+      "lon": -73.956534,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780935,
+      "lat": 40.7695411,
+      "lon": -73.9578249,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780936,
+      "lat": 40.7694371,
+      "lon": -73.957901,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780938,
+      "lat": 40.7708161,
+      "lon": -73.956895,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250780939,
+      "lat": 40.7707027,
+      "lon": -73.9569772,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250894446,
+      "lat": 40.7719801,
+      "lon": -73.9560701,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8250894453,
+      "lat": 40.7720921,
+      "lon": -73.95599,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8251531264,
+      "lat": 40.7727225,
+      "lon": -73.9555313,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8251531265,
+      "lat": 40.7726116,
+      "lon": -73.9556111,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:island": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8258925537,
+      "lat": 40.7732537,
+      "lon": -73.955142,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8393918887,
+      "lat": 40.7687013,
+      "lon": -73.9602107
+    },
+    {
+      "type": "node",
+      "id": 8851344398,
+      "lat": 40.7681844,
+      "lon": -73.9589868,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8851347580,
+      "lat": 40.7680779,
+      "lon": -73.9587314,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8855606716,
+      "lat": 40.7680762,
+      "lon": -73.95892,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 8855629722,
+      "lat": 40.7681853,
+      "lon": -73.9588423,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 9030177761,
+      "lat": 40.7671911,
+      "lon": -73.9566268,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "incorrect",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 9447550718,
+      "lat": 40.7728321,
+      "lon": -73.95545
+    },
+    {
+      "type": "node",
+      "id": 9447550719,
+      "lat": 40.7715813,
+      "lon": -73.9563623
+    },
+    {
+      "type": "node",
+      "id": 9447550720,
+      "lat": 40.7702832,
+      "lon": -73.9572817
+    },
+    {
+      "type": "node",
+      "id": 9447550721,
+      "lat": 40.7693056,
+      "lon": -73.9580092
+    },
+    {
+      "type": "node",
+      "id": 9447550722,
+      "lat": 40.7676948,
+      "lon": -73.9591968
+    },
+    {
+      "type": "node",
+      "id": 9712628468,
+      "lat": 40.7681455,
+      "lon": -73.9557497,
+      "tags": {
+        "bus": "yes",
+        "name": "1st Avenue & East 72nd Street",
+        "public_transport": "stop_position",
+        "ref": "401709"
+      }
+    },
+    {
+      "type": "node",
+      "id": 9737272791,
+      "lat": 40.771742,
+      "lon": -73.9562446
+    },
+    {
+      "type": "node",
+      "id": 9906826311,
+      "lat": 40.7731065,
+      "lon": -73.954479
+    },
+    {
+      "type": "node",
+      "id": 9906826312,
+      "lat": 40.7726108,
+      "lon": -73.9533096
+    },
+    {
+      "type": "node",
+      "id": 10043925176,
+      "lat": 40.7703815,
+      "lon": -73.959979,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10043925177,
+      "lat": 40.7703751,
+      "lon": -73.9601459,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10043925178,
+      "lat": 40.7704966,
+      "lon": -73.960254,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10043925179,
+      "lat": 40.7704905,
+      "lon": -73.9600616,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122913412,
+      "lat": 40.7707839,
+      "lon": -73.9511119,
+      "tags": {
+        "cycleway": "asl",
+        "direction": "forward"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122913413,
+      "lat": 40.7709623,
+      "lon": -73.9534751,
+      "tags": {
+        "cycleway": "asl",
+        "direction": "forward"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122913414,
+      "lat": 40.7729219,
+      "lon": -73.9581215,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122913415,
+      "lat": 40.7736594,
+      "lon": -73.9579345,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122913416,
+      "lat": 40.7735424,
+      "lon": -73.9576575,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937117,
+      "lat": 40.7735548,
+      "lon": -73.9578371,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937118,
+      "lat": 40.7736626,
+      "lon": -73.9577575,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937119,
+      "lat": 40.7730357,
+      "lon": -73.9583885,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937120,
+      "lat": 40.7730318,
+      "lon": -73.9582194,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937121,
+      "lat": 40.7729207,
+      "lon": -73.9582993,
+      "tags": {
+        "button_operated": "yes",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937122,
+      "lat": 40.7736116,
+      "lon": -73.9597489,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937124,
+      "lat": 40.7742377,
+      "lon": -73.9592985,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937125,
+      "lat": 40.7743258,
+      "lon": -73.9595065,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937130,
+      "lat": 40.7737001,
+      "lon": -73.9599607,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "yes",
+        "traffic_signals:vibration": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937133,
+      "lat": 40.7742566,
+      "lon": -73.9612794,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937134,
+      "lat": 40.774423,
+      "lon": -73.9616724,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937135,
+      "lat": 40.7750423,
+      "lon": -73.9612133,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937136,
+      "lat": 40.7748785,
+      "lon": -73.9608204,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937139,
+      "lat": 40.7755886,
+      "lon": -73.9625086,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937140,
+      "lat": 40.7756876,
+      "lon": -73.9627449,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937144,
+      "lat": 40.7750651,
+      "lon": -73.9631986,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122937145,
+      "lat": 40.7749701,
+      "lon": -73.9629713,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10122943664,
+      "lat": 40.7690157,
+      "lon": -73.9609616,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125087307,
+      "lat": 40.772338,
+      "lon": -73.9606883,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125087308,
+      "lat": 40.7724238,
+      "lon": -73.9608917,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125087313,
+      "lat": 40.771695,
+      "lon": -73.9611407,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125087314,
+      "lat": 40.7717873,
+      "lon": -73.9613597,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125222321,
+      "lat": 40.7737822,
+      "lon": -73.9621448,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125222322,
+      "lat": 40.7736129,
+      "lon": -73.9617411,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125222328,
+      "lat": 40.7729772,
+      "lon": -73.9622058,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125222329,
+      "lat": 40.7723414,
+      "lon": -73.9626729,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10125222330,
+      "lat": 40.7725109,
+      "lon": -73.9630745,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793874,
+      "lat": 40.771123,
+      "lon": -73.9597854,
+      "tags": {
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793876,
+      "lat": 40.7711267,
+      "lon": -73.9596062,
+      "tags": {
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793878,
+      "lat": 40.7710093,
+      "lon": -73.9595157,
+      "tags": {
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793880,
+      "lat": 40.7710148,
+      "lon": -73.9596877,
+      "tags": {
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793887,
+      "lat": 40.7717642,
+      "lon": -73.9593193,
+      "tags": {
+        "crossing:signals": "yes",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793889,
+      "lat": 40.7717543,
+      "lon": -73.9591395,
+      "tags": {
+        "crossing:signals": "yes",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793891,
+      "lat": 40.7716503,
+      "lon": -73.9590479,
+      "tags": {
+        "crossing:signals": "yes",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793893,
+      "lat": 40.7716443,
+      "lon": -73.9592207,
+      "tags": {
+        "crossing:signals": "yes",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793899,
+      "lat": 40.7724002,
+      "lon": -73.9588594,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793901,
+      "lat": 40.7723929,
+      "lon": -73.9586746,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793903,
+      "lat": 40.7722809,
+      "lon": -73.958576,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10170793905,
+      "lat": 40.7722814,
+      "lon": -73.9587549,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "crossing:signals": "yes",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10173084336,
+      "lat": 40.7743295,
+      "lon": -73.9634421,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10173084338,
+      "lat": 40.7744223,
+      "lon": -73.9636625,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10173250676,
+      "lat": 40.7730573,
+      "lon": -73.9643696,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10173250679,
+      "lat": 40.7731515,
+      "lon": -73.9645927,
+      "tags": {
+        "crossing": "traffic_signals",
+        "highway": "crossing"
+      }
+    },
+    {
+      "type": "node",
+      "id": 10895851143,
+      "lat": 40.7688501,
+      "lon": -73.9605661
+    },
+    {
+      "type": "node",
+      "id": 10991141055,
+      "lat": 40.7681544,
+      "lon": -73.9557432
+    },
+    {
+      "type": "node",
+      "id": 11206693781,
+      "lat": 40.7709687,
+      "lon": -73.9536796,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "highway": "crossing",
+        "kerb": "lowered",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 11206693782,
+      "lat": 40.7730577,
+      "lon": -73.9604256,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 11206693783,
+      "lat": 40.7729726,
+      "lon": -73.9602184,
+      "tags": {
+        "button_operated": "no",
+        "crossing": "traffic_signals",
+        "crossing:markings": "zebra",
+        "highway": "crossing",
+        "tactile_paving": "yes",
+        "traffic_signals:sound": "no",
+        "traffic_signals:vibration": "no"
+      }
+    },
+    {
+      "type": "node",
+      "id": 11355879245,
+      "lat": 40.7719024,
+      "lon": -73.9590314
+    },
+    {
+      "type": "node",
+      "id": 11355879246,
+      "lat": 40.7738062,
+      "lon": -73.9576507
+    },
+    {
+      "type": "node",
+      "id": 11398307497,
+      "lat": 40.7712617,
+      "lon": -73.9595056
+    },
+    {
+      "type": "node",
+      "id": 11398307498,
+      "lat": 40.7716743,
+      "lon": -73.9591984
+    },
+    {
+      "type": "node",
+      "id": 12815741301,
+      "lat": 40.7688272,
+      "lon": -73.9543443
+    },
+    {
+      "type": "node",
+      "id": 12815741306,
+      "lat": 40.7684098,
+      "lon": -73.9533552
+    },
+    {
+      "type": "node",
+      "id": 13701356125,
+      "lat": 40.7710345,
+      "lon": -73.9556232
+    },
+    {
+      "type": "node",
+      "id": 13701356128,
+      "lat": 40.7711241,
+      "lon": -73.9558329
+    },
+    {
+      "type": "way",
+      "id": 5670507,
+      "nodes": [
+        42436911,
+        7094731938,
+        10122937140,
+        42436913,
+        10122937139,
+        10122937135,
+        596776078,
+        42436914,
+        10122937136,
+        10122937125,
+        42436917,
+        10122937124,
+        10122913415,
+        42436919,
+        10122913416,
+        8250715773,
+        42436921,
+        6176390286,
+        8250715767,
+        6689909664,
+        42436922,
+        6689909662,
+        10122913412,
+        6689923792,
+        42428016
+      ],
+      "tags": {
+        "cycleway:left": "lane",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 78th Street",
+        "name:ru": "Восточная 78-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 5670818,
+      "nodes": [
+        42439553,
+        7785624657,
+        10173250679,
+        42439556,
+        10173250676,
+        10125222330,
+        596788016,
+        42439557,
+        10125222329,
+        10125087314,
+        42439559,
+        10125087313,
+        10170793874,
+        42439561,
+        10170793878,
+        8250715787,
+        42439563,
+        8250715786,
+        6689909679,
+        42439567,
+        6689909677,
+        12815741301,
+        12815741306,
+        6689923822,
+        42428012
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lane_markings": "no",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 74th Street",
+        "name:ru": "Восточная 74-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q12052613",
+        "wikipedia": "en:74th Street (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 5672524,
+      "nodes": [
+        42454679,
+        7094731933,
+        10173084338,
+        42446013,
+        10173084336,
+        10125222321,
+        596776041,
+        42454691,
+        10125222322,
+        11206693782,
+        42447084,
+        11206693783,
+        10170793899,
+        42450009,
+        10170793903,
+        8250715776,
+        42443020,
+        6176390287,
+        8250715785,
+        13701356128,
+        13701356125,
+        6689909669,
+        42454701
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lane_markings": "no",
+        "lanes": "1",
+        "lit": "yes",
+        "name": "East 76th Street",
+        "name:ru": "Восточная 76-я стрит",
+        "name_1": "East 76 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 5673456,
+      "nodes": [
+        9906826311,
+        9906826312
+      ],
+      "tags": {
+        "cycleway:both": "no",
+        "hgv": "local",
+        "highway": "secondary",
+        "lanes": "2",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 79th Street",
+        "name:ru": "Восточная 79-я стрит",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q2818314",
+        "wikipedia": "en:79th Street (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 46694757,
+      "nodes": [
+        42430063,
+        10170793887,
+        10125087307,
+        42430060,
+        10125087308,
+        10125222328,
+        42430056,
+        596776046
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lit": "yes",
+        "name": "East 75th Street",
+        "name:ru": "Восточная 75-я стрит",
+        "name_1": "East 75 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 46694762,
+      "nodes": [
+        42428015,
+        6689923795,
+        10122913413,
+        6689909666,
+        42446478,
+        6689909668,
+        8250715763,
+        42443024,
+        8250715778,
+        10122913414,
+        42446472,
+        10122937119,
+        10122937122,
+        42446466,
+        10122937130,
+        10122937133,
+        42446461,
+        596776052,
+        10122937134,
+        10122937145,
+        42446016,
+        10122937144,
+        7094731948,
+        42446455
+      ],
+      "tags": {
+        "cycleway:left": "lane",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 77th Street",
+        "name:ru": "Восточная 77-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 391864586,
+      "nodes": [
+        42436489,
+        3562587902,
+        7946184228,
+        8855629722,
+        42443009
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853949,
+      "nodes": [
+        42438805,
+        7136790827,
+        4215940678
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853952,
+      "nodes": [
+        42430075,
+        6689909675,
+        4215940680
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853954,
+      "nodes": [
+        4215940678,
+        6689909680,
+        42439567
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|through|through;right",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853956,
+      "nodes": [
+        4215940679,
+        6689909673,
+        42430075
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:left:oneway": "yes",
+        "cycleway:right": "no",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "6",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|through|none",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853959,
+      "nodes": [
+        4215940680,
+        6689909672,
+        42454701
+      ],
+      "tags": {
+        "alt_name": "1 Avenue",
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "3",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through||",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853960,
+      "nodes": [
+        4215940681,
+        11206693781,
+        42446478
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:left:oneway": "yes",
+        "cycleway:right": "no",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "6",
+        "lanes:bus": "1",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|through|through",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853961,
+      "nodes": [
+        42454701,
+        6689909670,
+        4215940681
+      ],
+      "tags": {
+        "alt_name": "1 Avenue",
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "3",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|through|none",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853964,
+      "nodes": [
+        42436922,
+        6689909663,
+        4215940683
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus:forward": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853969,
+      "nodes": [
+        4215940682,
+        6689909661,
+        42436922
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus:forward": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through||",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853972,
+      "nodes": [
+        42446478,
+        6689909665,
+        4215940682
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|none|none",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421853993,
+      "nodes": [
+        4215940677,
+        7136790818,
+        42438805
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:left:oneway": "yes",
+        "cycleway:right": "no",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus:forward": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|through|through",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421854002,
+      "nodes": [
+        42439567,
+        6689909678,
+        4215940679
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421854004,
+      "nodes": [
+        4215940683,
+        6691104527,
+        42456060
+      ],
+      "tags": {
+        "alt_name:ko": "1번가",
+        "cycleway:left": "lane",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "6",
+        "lanes:bus:forward": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "name_1": "1 Avenue",
+        "oneway": "yes",
+        "parking:left": "lane",
+        "parking:left:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through||",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 421854006,
+      "nodes": [
+        42436492,
+        3562587908,
+        9712628468,
+        10991141055,
+        4215940677
+      ],
+      "tags": {
+        "alt_name": "1 Avenue",
+        "alt_name:ko": "1번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "1st Avenue",
+        "name:en": "1st Avenue",
+        "name:ko": "1st 애비뉴",
+        "name:ru": "1-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|through|",
+        "wikidata": "Q124947"
+      }
+    },
+    {
+      "type": "way",
+      "id": 497154281,
+      "nodes": [
+        42428010,
+        6670244829,
+        7136749260,
+        7136749255,
+        6689923821,
+        42428012,
+        6689923823,
+        6689923819,
+        42428013,
+        6689923817,
+        6689923815,
+        42428014,
+        6689923816,
+        6689923797,
+        42428015
+      ],
+      "tags": {
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:right": "no",
+        "hgv": "destination",
+        "highway": "secondary",
+        "lanes": "4",
+        "lit": "yes",
+        "name": "York Avenue",
+        "name:etymology:wikidata": "Q449068",
+        "name:ru": "Йорк-авеню",
+        "old_name:1811-1928": "Avenue A",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q3572606",
+        "wikipedia": "en:York Avenue and Sutton Place"
+      }
+    },
+    {
+      "type": "way",
+      "id": 587061846,
+      "nodes": [
+        42436486,
+        3562587900,
+        3562587901,
+        42436489,
+        6176390181,
+        3562587904,
+        3562587905,
+        6263083535,
+        42436492
+      ],
+      "tags": {
+        "cycleway:both": "no",
+        "hgv": "destination",
+        "highway": "secondary",
+        "lanes": "4",
+        "lit": "yes",
+        "name": "East 72nd Street",
+        "name:ru": "Восточная 72-я стрит",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q264022",
+        "wikipedia": "en:72nd Street (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556676,
+      "nodes": [
+        42443027,
+        8258925537,
+        6139477299,
+        9447550718
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556677,
+      "nodes": [
+        9447550718,
+        8251531264,
+        42436921
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:left:oneway": "yes",
+        "cycleway:right": "no",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556678,
+      "nodes": [
+        42436921,
+        8251531265,
+        8250894453,
+        42443024
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556679,
+      "nodes": [
+        42443024,
+        8250894446,
+        9737272791
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556680,
+      "nodes": [
+        9447550719,
+        8250780930,
+        42443020
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556681,
+      "nodes": [
+        42443020,
+        8250780931,
+        8250780938,
+        42430068
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556682,
+      "nodes": [
+        42430068,
+        8250780939,
+        7942955450,
+        9447550720
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556683,
+      "nodes": [
+        9447550720,
+        8250780927,
+        42439563
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "shared_lane",
+        "cycleway:left:lane": "pictogram",
+        "cycleway:left:oneway": "yes",
+        "cycleway:right": "no",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556684,
+      "nodes": [
+        42439563,
+        8250780925,
+        8250780935,
+        42438802
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "through|through|through|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556685,
+      "nodes": [
+        42438802,
+        8250780936,
+        9447550721
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:left": "no",
+        "parking:right": "lane",
+        "parking:right:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556686,
+      "nodes": [
+        9447550721,
+        3562587903,
+        42436489
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "lane",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:left": "no",
+        "parking:right": "lane",
+        "parking:right:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left|through|none|none|none",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1024556687,
+      "nodes": [
+        42443009,
+        8855606716,
+        9447550722
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1059826031,
+      "nodes": [
+        9737272791,
+        9447550719
+      ],
+      "tags": {
+        "alt_name:ko": "2번가",
+        "cycleway:left": "lane",
+        "cycleway:left:buffer": "yes",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "2nd Avenue",
+        "name:el": "2η Λεωφόρος",
+        "name:ko": "2nd 애비뉴",
+        "name:ru": "2-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124914",
+        "wikipedia": "en:Second Avenue (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1080862176,
+      "nodes": [
+        9906826312,
+        6691104526,
+        42456060
+      ],
+      "tags": {
+        "cycleway:both": "no",
+        "hgv": "local",
+        "highway": "secondary",
+        "lanes": "3",
+        "lanes:backward": "1",
+        "lanes:bus:backward": "1",
+        "lanes:bus:forward": "1",
+        "lanes:forward": "2",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 79th Street",
+        "name:ru": "Восточная 79-я стрит",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes:forward": "left|through",
+        "wikidata": "Q2818314",
+        "wikipedia": "en:79th Street (Manhattan)"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1224480432,
+      "nodes": [
+        10170793880,
+        42439561,
+        10170793876,
+        11398307497
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1224480434,
+      "nodes": [
+        42450009,
+        10170793901,
+        10122937121,
+        42446472,
+        10122937120,
+        10122937117,
+        42436919,
+        10122937118,
+        11355879246
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1229099859,
+      "nodes": [
+        42430063,
+        10170793889,
+        11355879245,
+        10170793905,
+        42450009
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1229099860,
+      "nodes": [
+        11398307497,
+        10170793893,
+        11398307498,
+        42430063
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "cycleway:left:separation": "bump;flex_post",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "5",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "turn:lanes": "left||||",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498949378,
+      "nodes": [
+        42438800,
+        10043925178
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 73rd Street",
+        "name:ru": "Восточная 73-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498949379,
+      "nodes": [
+        10043925176,
+        42438800
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 73rd Street",
+        "name:ru": "Восточная 73-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498949380,
+      "nodes": [
+        42428010,
+        6670244830,
+        7136790838,
+        42438805,
+        7136790817
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 73rd Street",
+        "name:ru": "Восточная 73-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498949381,
+      "nodes": [
+        42438800,
+        10043925179,
+        10170793880
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498949382,
+      "nodes": [
+        3562587897,
+        10043925177,
+        42438800
+      ],
+      "tags": {
+        "cycleway:left": "track",
+        "cycleway:left:oneway": "yes",
+        "hgv": "local",
+        "highway": "primary",
+        "lanes": "4",
+        "lanes:bus": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "3rd Avenue",
+        "name:ru": "3-я Авеню",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt",
+        "wikidata": "Q124857",
+        "wikipedia": "en:Third Avenue"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1498979974,
+      "nodes": [
+        42445247,
+        9030177761,
+        8851347580,
+        42443009,
+        8851344398,
+        8393918887,
+        10895851143,
+        10122943664,
+        42445236
+      ],
+      "tags": {
+        "cycleway:left": "lane",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 71st Street",
+        "name:ru": "Восточная 71-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1499269118,
+      "nodes": [
+        7136790817,
+        8250715777,
+        42438802
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 73rd Street",
+        "name:ru": "Восточная 73-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1499269119,
+      "nodes": [
+        42438802,
+        3382948111,
+        10043925176
+      ],
+      "tags": {
+        "cycleway:left": "no",
+        "highway": "residential",
+        "lanes": "1",
+        "lit": "yes",
+        "maxspeed": "25 mph",
+        "name": "East 73rd Street",
+        "name:ru": "Восточная 73-я стрит",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1499279190,
+      "nodes": [
+        42430068,
+        8250715756,
+        10170793891,
+        42430063
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lit": "yes",
+        "name": "East 75th Street",
+        "name:ru": "Восточная 75-я стрит",
+        "name_1": "East 75 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1499279191,
+      "nodes": [
+        6689909676,
+        8250715792,
+        6176390171,
+        42430068
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lit": "yes",
+        "name": "East 75th Street",
+        "name:ru": "Восточная 75-я стрит",
+        "name_1": "East 75 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1499279192,
+      "nodes": [
+        42428013,
+        6689923820,
+        6689909674,
+        42430075,
+        6263083538,
+        6689909676
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lit": "yes",
+        "name": "East 75th Street",
+        "name:ru": "Восточная 75-я стрит",
+        "name_1": "East 75 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "type": "way",
+      "id": 1537286810,
+      "nodes": [
+        42454701,
+        6689909671,
+        6689923813,
+        42428014
+      ],
+      "tags": {
+        "cycleway:right": "no",
+        "highway": "residential",
+        "lane_markings": "no",
+        "lanes": "1",
+        "lit": "yes",
+        "name": "East 76th Street",
+        "name:ru": "Восточная 76-я стрит",
+        "name_1": "East 76 Street",
+        "oneway": "yes",
+        "parking:both": "lane",
+        "parking:both:orientation": "parallel",
+        "sidewalk:both": "separate",
+        "surface": "asphalt"
+      }
+    }
+  ]
+}
