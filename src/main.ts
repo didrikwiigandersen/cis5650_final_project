@@ -422,6 +422,8 @@ async function main() {
     }
   }
 
+  topologySelect.addEventListener("change", () => controls.requestSubmit());
+
   controls.addEventListener("submit", (event) => {
     event.preventDefault();
     if (stopped) return;
