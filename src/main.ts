@@ -7,7 +7,7 @@ import { generateCity } from "./city/generateCity";
 import { samplePath } from "./city/geometry";
 import { generateBuildings } from "./city/generateBuildings";
 import { generateImportedBuildings } from "./city/generateImportedBuildings";
-import { buildSignalCorridor, cityForecastJunctionIds, CORRIDOR_JUNCTION_IDS, hotspotRoadId } from "./trafficForecast/corridor";
+import { buildSignalCorridor, cityForecastJunctionIds, CORRIDOR_JUNCTION_IDS, hotspotRoadId, localForecastJunctionGroups } from "./trafficForecast/corridor";
 import {
   createEvaluationLayout, createEvaluationPopulation, evaluationCityConfig,
   EVALUATION_BUS_FRACTION, EVALUATION_SCENARIOS
@@ -71,8 +71,8 @@ async function main() {
   if (supportsEvaluation && query.has("evaluation") && !evaluation) throw new RangeError("Unknown traffic evaluation scenario.");
   const corridor = !evaluation && topology === "corridor";
   const hotspot = !evaluation && topology === "grid" && query.get("scenario") === "hotspot";
-  const predictiveSignals = (evaluation || corridor || topology === "grid" || centralPark) && query.get("forecast") === "1";
-  const neighborhoodGrid = !evaluation && topology === "grid" && (hotspot || query.has("forecast"));
+  const predictiveSignals = query.get("forecast") !== "0";
+  const neighborhoodGrid = !evaluation && topology === "grid" && (hotspot || predictiveSignals || query.has("forecast"));
 
   const nycNetwork = centralPark ? (await import("../road_data/nyc_central_park.network.json")).default
     : nyc ? (await import("../road_data/nyc_upper_east_side.network.json")).default : undefined;
@@ -129,6 +129,8 @@ async function main() {
       if (query.get("neighborhoods") !== "1") {
         predictiveNeighborhoods.push(cityForecastJunctionIds(graph, blocks, blocks, -1));
       }
+    } else {
+      predictiveNeighborhoods.push(...localForecastJunctionGroups(graph));
     }
   }
   const preloadQueueRoadId = hotspot && neighborhood ? hotspotRoadId(graph, neighborhood) : undefined;
@@ -179,6 +181,8 @@ async function main() {
   topologySelect.value = nyc ? topology : corridor ? "corridor" : config.topology!;
   document.querySelector<HTMLElement>("#map-attribution")!.hidden = !nyc;
   const initialTopology = topologySelect.value;
+  const predictiveInput = document.querySelector<HTMLInputElement>("#predictive-signals")!;
+  predictiveInput.checked = predictiveSignals;
   const stepButton = document.querySelector<HTMLButtonElement>("#step")!;
   const scheduler: IntersectionScheduler = query.get("scheduler") === "legacy" ? "legacy"
     : query.get("scheduler") === "per-zone" ? "per-zone" : "bitmask";
@@ -186,7 +190,7 @@ async function main() {
   schedulerSelect.value = scheduler;
   const schedulerInfo = document.querySelector<HTMLParagraphElement>("#scheduler-info")!;
 
-  const useConflictZones = scheduler !== "legacy" && query.get("conflictZones") === "1";
+  const useConflictZones = scheduler !== "legacy" && query.get("conflictZones") !== "0";
 
   const maskTables = useConflictZones ? buildMovementMaskData(graph, vehicleRoads) : undefined;
 
@@ -207,7 +211,8 @@ async function main() {
 
   const vehicles = await createVehicleSystem(
     device, graph, config.laneWidth, initialOptions,
-    { scheduler, profileScheduler, maskTables, controlledJunctionIds, predictiveNeighborhoods, preloadQueueRoadId },
+    { scheduler, profileScheduler, maskTables, controlledJunctionIds: predictiveSignals ? controlledJunctionIds : undefined,
+      predictiveNeighborhoods, preloadQueueRoadId },
   );
   let timingReadPending = false;
 
@@ -423,6 +428,7 @@ async function main() {
   }
 
   topologySelect.addEventListener("change", () => controls.requestSubmit());
+  predictiveInput.addEventListener("change", () => controls.requestSubmit());
 
   controls.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -440,8 +446,13 @@ async function main() {
 
     const nextTopology = topologySelect.value;
     const topologyChanged = nextTopology !== initialTopology;
+    const forecastChanged = predictiveInput.checked !== predictiveSignals;
     const enteringNYC = topologyChanged && isNYCMap(nextTopology);
-    if (topologyChanged || schedulerSelect.value !== scheduler || (!evaluation && seed !== config.seed)) {
+    if (topologyChanged || forecastChanged || schedulerSelect.value !== scheduler || (!evaluation && seed !== config.seed)) {
+      query.set("forecast", predictiveInput.checked ? "1" : "0");
+      if (forecastChanged && !topologyChanged && topology === "grid" && !evaluation) {
+        query.set("blocks", String(blocks));
+      }
       if (topologyChanged) {
         query.delete("layoutVariation");
         if (enteringNYC || nextTopology === "corridor") query.delete("evaluation");

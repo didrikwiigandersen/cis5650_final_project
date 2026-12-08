@@ -6,6 +6,36 @@ import type { ForecastCell, ForecastMovement, ForecastTopology } from "./model";
 
 export const CORRIDOR_JUNCTION_IDS = [1, 2] as const;
 
+/** Select disjoint local signal groups without assuming regular grid coordinates. */
+export function localForecastJunctionGroups(graph: RoadGraph): number[][] {
+  const eligible = new Set(graph.intersections.filter(node => !node.boundary
+    && graph.outgoingSegmentIds[node.id].length >= 2).map(node => node.id));
+  const center = graph.intersections.reduce((sum, node) =>
+    [sum[0] + node.position[0], sum[1] + node.position[1]], [0, 0]);
+  const distance = (id: number) => {
+    const [x, z] = graph.intersections[id].position;
+    return Math.hypot(x - center[0] / graph.intersections.length, z - center[1] / graph.intersections.length);
+  };
+  const ordered = [...eligible].sort((a, b) => distance(a) - distance(b) || a - b);
+  const groups: number[][] = [];
+  for (const id of ordered) {
+    if (!eligible.has(id)) continue;
+    const group = [id];
+    eligible.delete(id);
+    for (let i = 0; i < group.length && group.length < 3; i++) {
+      for (const roadId of graph.outgoingSegmentIds[group[i]]) {
+        const neighbor = graph.segments[roadId].toNodeId;
+        if (!eligible.delete(neighbor)) continue;
+        group.push(neighbor);
+        if (group.length === 3) break;
+      }
+    }
+    groups.push(group);
+    if (groups.length === 8) break;
+  }
+  return groups;
+}
+
 // Builds a road graph with 2 controleld junctions (1, 2) and streets connecting them
 /**
  * Forecast engine only needs road cells -> need live road graph to have vebicle admisions and displayed signals (and then evetually turn vehicle positions into forecast counts)

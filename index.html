@@ -51,7 +51,7 @@
       #metadata { color: #aab8cb; }
       #render-controls { border: 0; border-top: 1px solid #344358; margin: 16px 0 0; padding: 12px 0 0; }
       #render-controls legend { padding: 0 8px 0 0; color: #f0c58d; }
-      #denoise { width: auto; justify-self: end; accent-color: #edbf7d; }
+      #denoise, #predictive-signals { width: auto; justify-self: end; accent-color: #edbf7d; }
       #camera-help { color: #b9c9dc; background: #101c2be8; border-radius: 5px; }
       #status[data-error=true] { color: #ff9b8c; }
     </style>
@@ -63,6 +63,7 @@
         <div class="fields">
           <label>City<select id="topology"><option value="district">Irregular district</option><option value="grid">Grid</option><option value="corridor">Signal corridor</option><option value="nyc">NYC · Upper East Side</option><option value="nyc-central-park">NYC · Central Park</option></select></label>
           <label>Scheduler<select id="scheduler"><option value="bitmask">Bitmask</option><option value="per-zone">Per-zone</option><option value="legacy">Single owner</option></select></label>
+          <label title="Changing signal policy restarts traffic with the current population and seed.">Predictive signals<input id="predictive-signals" type="checkbox" checked /></label>
           <label>Vehicles<input id="vehicle-count" name="count" type="number" min="0" step="1" value="2000" required /></label>
           <label>Buses<span class="input-unit"><input id="bus-percent" name="buses" type="number" min="0" max="100" step="1" value="10" required /><span aria-hidden="true">%</span></span></label>
           <label>Seed<input id="population-seed" name="seed" type="number" min="0" max="4294967295" step="1" value="12345" required /></label>

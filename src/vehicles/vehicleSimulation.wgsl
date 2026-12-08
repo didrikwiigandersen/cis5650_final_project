@@ -357,7 +357,11 @@ fn prepareRequests(@builtin(global_invocation_id) globalId: vec3u) {
           let other = sourceVehicles[otherId];
           freeGap = min(freeGap, routeBumperGap(subject, other));
           if (subject.route.w == PHASE_ROAD && other.status.w != 0u && other.route.w == PHASE_ROAD &&
-              other.route.x == subject.route.x && other.motion.x > subject.motion.x) { incomingLeader = true; }
+              other.route.x == subject.route.x && other.motion.x > subject.motion.x) {
+            let followsGrantedMovement = params.schedulerMode != 0u && maskTables[2] == 0u &&
+              other.status.z == roads[subject.route.x].ids.y && other.route.z == subject.route.z;
+            if (!followsGrantedMovement) { incomingLeader = true; }
+          }
         }
         otherId = atomicLoad(&spatial[atomicLoad(&spatial[0]) + otherId]);
       }
@@ -441,11 +445,29 @@ fn ownerStillInside(junctionId: u32, ownerId: u32) -> bool {
   return rear < road.geometry1.w - JUNCTION_CLEARANCE_EPSILON;
 }
 
-fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
+fn receivingLaneHasSpace(candidateId: u32, outgoingId: u32, following: bool) -> bool {
   let candidate = sourceVehicles[candidateId];
   let outgoing = roads[outgoingId];
-  let requiredRear = outgoing.geometry1.w +
+  var requiredRear = outgoing.geometry1.w +
     vehicleLength(candidate.status.x) + MINIMUM_GAP;
+
+  if (following) {
+    // Include granted leaders on both the approach and connector. Exit-side
+    // leaders are checked at their actual rear position in the road scan below.
+    var otherId = atomicLoad(&reservations[4u + outgoing.ids.x]);
+    loop {
+      if (otherId == NONE) { break; }
+      let base = reservationBase(otherId);
+      let other = sourceVehicles[otherId];
+      if (otherId != candidateId && atomicLoad(&reservations[base]) == outgoing.ids.x &&
+          atomicLoad(&reservations[base + 1u]) == candidate.route.z &&
+          !(other.route.w == PHASE_ROAD && other.route.x == outgoingId)) {
+        requiredRear += vehicleLength(other.status.x) + MINIMUM_GAP;
+      }
+      otherId = atomicLoad(&reservations[base + 3u]);
+    }
+    if (requiredRear > outgoing.geometry1.x - outgoing.geometry1.w) { return false; }
+  }
 
   // Inspect this receiving road, plus connectors currently entering it.
   for (var bin = 0u; bin <= outgoing.path.w; bin++) {
@@ -461,7 +483,8 @@ fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
           if (other.motion.x - halfLength < requiredRear) { return false; }
         } else {
           let connector = connectors[other.route.z];
-          if (connector.ids.y == outgoingId && connector.ids.z == outgoing.ids.x) { return false; }
+          if (connector.ids.y == outgoingId && connector.ids.z == outgoing.ids.x &&
+              !(following && other.route.z == candidate.route.z)) { return false; }
           if (connector.ids.x == outgoingId && outgoing.geometry1.x - outgoing.geometry1.z + other.motion.x - halfLength < requiredRear) { return false; }
         }
       }
@@ -471,6 +494,10 @@ fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
   }
 
   return true;
+}
+
+fn receivingLaneIsClear(candidateId: u32, outgoingId: u32) -> bool {
+  return receivingLaneHasSpace(candidateId, outgoingId, false);
 }
 
 fn arbitrateLegacy(junctionId: u32) {
@@ -613,20 +640,39 @@ fn arbitrateJunctions(@builtin(global_invocation_id) globalId: vec3u) {
     } else {
       conflict = (mask & combined) != 0u;
     }
-    if (conflict) { conflictCount++; continue; }
-
-    // Check exit claims from existing reservations and earlier grants in this dispatch.
+    // Identical paths may share zones as an ordered queue. Retain each car's
+    // complete remaining mask so crossing movements still wait for every car.
+    // Recheck individual holders only when the aggregate mask overlaps.
     var exitAvailable = true;
     occupant = activeHead;
     loop {
       if (occupant == NONE) { break; }
       let base = reservationBase(occupant);
-      if (atomicLoad(&reservations[base]) == junctionId &&
-          atomicLoad(&reservations[base + 6u]) == proposal.request.y) { exitAvailable = false; }
+      if (atomicLoad(&reservations[base]) == junctionId) {
+        let sameMovement = maskTables[2] == 0u &&
+          atomicLoad(&reservations[base + 1u]) == vehicle.route.z;
+        if (sameMovement) {
+          // A leader must have received its grant in an earlier step and be
+          // ahead on this movement. Route following bounds the follower's travel.
+          let leader = sourceVehicles[occupant];
+          if (leader.status.z != junctionId ||
+              progressOnReservation(leader, vehicle.route.z) <= progressOnReservation(vehicle, vehicle.route.z)) {
+            exitAvailable = false;
+          }
+        } else {
+          if (conflict && (atomicLoad(&reservations[base + 2u]) & mask) != 0u) {
+            exitAvailable = false;
+          }
+          if (atomicLoad(&reservations[base + 6u]) == proposal.request.y) {
+            exitAvailable = false;
+          }
+        }
+      }
       occupant = atomicLoad(&reservations[base + 3u]);
     }
+    if (conflict && !exitAvailable) { conflictCount++; continue; }
     if (!exitAvailable || !approachIsGreen(junctionId, proposal.request.w) ||
-        !receivingLaneIsClear(best, proposal.request.y)) { entryCount++; continue; }
+        !receivingLaneHasSpace(best, proposal.request.y, maskTables[2] == 0u)) { entryCount++; continue; }
 
     let base = reservationBase(best);
     atomicStore(&reservations[base], junctionId);

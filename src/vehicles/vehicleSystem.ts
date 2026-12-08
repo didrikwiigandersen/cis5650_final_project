@@ -243,6 +243,7 @@ function makeBindGroups(
             bufferEntry(3, buffers.connectors),
             bufferEntry(5, buffers.proposals),
             bufferEntry(10, buffers.spatial),
+            bufferEntry(11, buffers.masks),
           ],
         }),
       );
